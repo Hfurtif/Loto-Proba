@@ -13,6 +13,8 @@ import java.util.Random
 object SampleDataGenerator {
 
     const val DEFAULT_LOCAL_SOURCE_ID = "niger_loto"
+    const val DEFAULT_WEB_SOURCE_ID = "loto_bonheur_niger_web"
+    const val DEFAULT_WEB_SOURCE_URL = "https://sites.google.com/view/lotobonheur/historique-niger"
     const val LOCAL_CSV_ASSET_NAME = "niger_2years.csv"
     const val LOCAL_CSV_ASSET_URI = "asset://$LOCAL_CSV_ASSET_NAME"
 
@@ -24,6 +26,15 @@ object SampleDataGenerator {
             url = LOCAL_CSV_ASSET_URI,
             parserPreset = "CSV",
             lastUpdateStatus = "Données locales intégrées (hors ligne)",
+            isActive = false
+        ),
+        LotoSource(
+            id = DEFAULT_WEB_SOURCE_ID,
+            name = "Loto Bonheur – Niger (web)",
+            country = "Niger",
+            url = DEFAULT_WEB_SOURCE_URL,
+            parserPreset = "AUTO",
+            lastUpdateStatus = "En attente de synchronisation",
             isActive = true
         )
     )

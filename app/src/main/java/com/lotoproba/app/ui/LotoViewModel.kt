@@ -12,6 +12,7 @@ import com.lotoproba.app.data.model.LotoSource
 import com.lotoproba.app.data.model.ProposedCombination
 import com.lotoproba.app.data.network.DataImporterExporter
 import com.lotoproba.app.data.network.ImportReport
+import com.lotoproba.app.data.network.SampleDataGenerator
 import com.lotoproba.app.data.network.SourceTestResult
 import com.lotoproba.app.data.repository.LotoRepository
 import com.lotoproba.app.data.sync.DailySyncScheduler
@@ -221,8 +222,19 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         DailySyncScheduler.ensureScheduled(application)
+        val initialSourceId = _selectedSourceId.value
         viewModelScope.launch {
             repository.initializeIfEmpty(application)
+            val allSources = repository.getAllSourcesOnce()
+            if (allSources.isNotEmpty() &&
+                _selectedSourceId.value == initialSourceId &&
+                allSources.none { it.id == initialSourceId }
+            ) {
+                val fallbackId = allSources.find { it.id == SampleDataGenerator.DEFAULT_WEB_SOURCE_ID }?.id
+                    ?: allSources.first().id
+                selectSource(fallbackId)
+            }
+            syncIfStaleOnStartup()
         }
         viewModelScope.launch {
             draws.collect { list ->
@@ -545,8 +557,33 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         _sourceTestState.value = SourceTestUiState.Idle
     }
 
+    private suspend fun syncIfStaleOnStartup() {
+        if (!syncPreferences.shouldAutoSyncOnStartup()) return
+        val activeSource = repository.getSourceById(_selectedSourceId.value)
+            ?: return
+        if (activeSource.url.startsWith("asset://")) return
+
+        isRefreshing.value = true
+        val result = try {
+            repository.refreshFromWebUrl(activeSource, getApplication())
+        } finally {
+            isRefreshing.value = false
+        }
+        result.onSuccess { report ->
+            val statusLabel = "${report.validCount} tirage(s) analysé(s)"
+            syncPreferences.recordSyncResult(System.currentTimeMillis(), statusLabel)
+            refreshSyncBanner()
+        }.onFailure { ex ->
+            syncPreferences.recordSyncResult(
+                System.currentTimeMillis(),
+                "Échec (${ex.message?.take(90) ?: "hors ligne"})"
+            )
+            refreshSyncBanner()
+        }
+    }
+
     /**
-     * Actualise les tirages depuis la source sélectionnée (CSV embarqué ou page web avec timeout 15 s + retries).
+     * Actualise les tirages depuis la source sélectionnée (CSV embarqué ou page web avec timeout 15 s + WebView secours).
      */
     fun refreshCurrentSourceWeb() {
         val currentSource = sources.value.find { it.id == _selectedSourceId.value }
@@ -557,8 +594,11 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             isRefreshing.value = true
-            val result = repository.refreshFromWebUrl(currentSource, getApplication())
-            isRefreshing.value = false
+            val result = try {
+                repository.refreshFromWebUrl(currentSource, getApplication())
+            } finally {
+                isRefreshing.value = false
+            }
             result.onSuccess { report ->
                 importReport.value = report
                 val statusLabel = "${report.validCount} tirage(s) analysé(s)"
@@ -569,7 +609,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { ex ->
                 syncPreferences.recordSyncResult(
                     System.currentTimeMillis(),
-                    "Échec (${ex.message?.take(45) ?: "hors ligne"})"
+                    "Échec (${ex.message?.take(90) ?: "hors ligne"})"
                 )
                 refreshSyncBanner()
                 snackbarMessage.value =

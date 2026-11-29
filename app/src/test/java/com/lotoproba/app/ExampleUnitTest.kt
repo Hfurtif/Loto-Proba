@@ -4,13 +4,22 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.lotoproba.app.data.db.LotoDatabase
 import com.lotoproba.app.data.model.LotoDraw
+import com.lotoproba.app.data.model.LotoSource
 import com.lotoproba.app.data.network.SampleDataGenerator
 import com.lotoproba.app.data.network.WebScraper
 import com.lotoproba.app.data.repository.LotoRepository
+import com.lotoproba.app.data.sync.SyncPreferences
 import com.lotoproba.app.stats.LotoStatsCalculator
 import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,11 +55,108 @@ class LotoProbaUnitTest {
     }
 
     @Test
-    fun default_source_uses_embedded_csv_without_placeholder_url() {
-        val defaultSource = SampleDataGenerator.DEFAULT_SOURCES.first()
-        assertEquals(SampleDataGenerator.LOCAL_CSV_ASSET_URI, defaultSource.url)
-        assertFalse(defaultSource.url.contains("votresite.com", ignoreCase = true))
-        assertEquals("CSV", defaultSource.parserPreset)
+    fun default_sources_include_embedded_csv_and_loto_bonheur_web_active_by_default() {
+        assertEquals(2, SampleDataGenerator.DEFAULT_SOURCES.size)
+
+        val localSource = SampleDataGenerator.DEFAULT_SOURCES[0]
+        assertEquals(SampleDataGenerator.LOCAL_CSV_ASSET_URI, localSource.url)
+        assertFalse(localSource.url.contains("votresite.com", ignoreCase = true))
+        assertEquals("CSV", localSource.parserPreset)
+
+        val webSource = SampleDataGenerator.DEFAULT_SOURCES[1]
+        assertEquals("Loto Bonheur – Niger (web)", webSource.name)
+        assertEquals("https://sites.google.com/view/lotobonheur/historique-niger", webSource.url)
+        assertEquals("AUTO", webSource.parserPreset)
+        assertTrue(webSource.isActive)
+        assertEquals(webSource.id, SyncPreferences.DEFAULT_SOURCE_ID)
+    }
+
+    @Test
+    fun repository_initializeIfEmpty_never_modifies_existing_source_url() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = LotoDatabase.getDatabase(app)
+        val dao = db.lotoDao()
+        dao.getAllSourcesOnce().forEach { dao.deleteSource(it) }
+
+        val customLotobonheurUrl = "https://sites.google.com/view/lotobonheur/historique-niger"
+        val customUserUrl = "https://exemple-utilisateur.org/mes-tirages.csv"
+
+        dao.insertSource(
+            LotoSource(
+                id = SampleDataGenerator.DEFAULT_LOCAL_SOURCE_ID,
+                name = "Source personnalisée 1",
+                country = "Niger",
+                url = customLotobonheurUrl,
+                parserPreset = "AUTO"
+            )
+        )
+        dao.insertSource(
+            LotoSource(
+                id = SampleDataGenerator.DEFAULT_WEB_SOURCE_ID,
+                name = "Source personnalisée 2",
+                country = "Niger",
+                url = customUserUrl,
+                parserPreset = "CSV"
+            )
+        )
+
+        val repository = LotoRepository(dao, appContext = app)
+        repository.initializeIfEmpty(app)
+
+        val reloadedLocal = dao.getSourceById(SampleDataGenerator.DEFAULT_LOCAL_SOURCE_ID)
+        val reloadedWeb = dao.getSourceById(SampleDataGenerator.DEFAULT_WEB_SOURCE_ID)
+        assertNotNull(reloadedLocal)
+        assertNotNull(reloadedWeb)
+        assertEquals(customLotobonheurUrl, reloadedLocal?.url)
+        assertEquals(customUserUrl, reloadedWeb?.url)
+    }
+
+    @Test
+    fun scraper_fetchAndParseUrl_uses_webview_fallback_on_js_page() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val jsShellHtml = "<html><body><div id=\"root\"></div><script>AF_initDataCallback({});</script></body></html>"
+        val renderedText = """
+              ii Samedi 28 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 71 - 80 - 40 - 14 - 43 // . - . - . - . - . //
+              ii Vendredi 27 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 05 - 15 - 25 - 35 - 45 // . - . - . - . - . //
+        """.trimIndent()
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(jsShellHtml.toResponseBody("text/html".toMediaType()))
+                    .build()
+            })
+            .build()
+
+        var webViewInvoked = false
+        val scraper = WebScraper(
+            client = client,
+            retryDelayMs = 0L,
+            webViewTextFetcher = { _, _ ->
+                webViewInvoked = true
+                Result.success(renderedText)
+            }
+        )
+
+        val result = scraper.fetchAndParseUrl(
+            url = "https://sites.google.com/view/lotobonheur/historique-niger",
+            sourceId = SampleDataGenerator.DEFAULT_WEB_SOURCE_ID,
+            parserPreset = "AUTO",
+            context = app
+        )
+
+        assertTrue(webViewInvoked)
+        assertTrue(result.isSuccess)
+        val report = result.getOrThrow()
+        assertEquals(2, report.validCount)
+        assertEquals("2026-11-28", report.parsedDraws[0].dateString)
+        assertEquals(listOf(14, 40, 43, 71, 80), report.parsedDraws[0].getNumbersList())
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.lotoproba.app.data.sync
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.lotoproba.app.data.network.SampleDataGenerator
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,6 +58,24 @@ class SyncPreferences(context: Context) {
         }
     }
 
+    fun hasSeededDefaultWebSource(): Boolean =
+        prefs.getBoolean(KEY_DEFAULT_WEB_SOURCE_SEEDED, false)
+
+    fun setDefaultWebSourceSeeded(seeded: Boolean) {
+        prefs.edit().putBoolean(KEY_DEFAULT_WEB_SOURCE_SEEDED, seeded).apply()
+    }
+
+    fun getLastSyncTimestamp(): Long = prefs.getLong(KEY_LAST_SYNC_TIMESTAMP, 0L)
+
+    fun shouldAutoSyncOnStartup(
+        nowMs: Long = System.currentTimeMillis(),
+        thresholdMs: Long = STARTUP_SYNC_INTERVAL_MS
+    ): Boolean {
+        val lastSync = getLastSyncTimestamp()
+        if (lastSync <= 0L) return true
+        return (nowMs - lastSync) >= thresholdMs
+    }
+
     fun recordSyncResult(timestamp: Long, status: String) {
         prefs.edit()
             .putLong(KEY_LAST_SYNC_TIMESTAMP, timestamp)
@@ -77,8 +96,10 @@ class SyncPreferences(context: Context) {
         private const val KEY_DAILY_SYNC_ENABLED = "daily_sync_enabled"
         private const val KEY_SYNC_NOTIFICATIONS_ENABLED = "sync_notifications_enabled"
         private const val KEY_ACTIVE_SOURCE_ID = "active_source_id"
+        private const val KEY_DEFAULT_WEB_SOURCE_SEEDED = "default_web_source_seeded"
         private const val KEY_LAST_SYNC_TIMESTAMP = "last_sync_timestamp"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
-        const val DEFAULT_SOURCE_ID = "niger_loto"
+        const val STARTUP_SYNC_INTERVAL_MS = 12L * 60L * 60L * 1000L
+        const val DEFAULT_SOURCE_ID = SampleDataGenerator.DEFAULT_WEB_SOURCE_ID
     }
 }

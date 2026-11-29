@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import com.lotoproba.app.MainActivity
 import com.lotoproba.app.R
 import com.lotoproba.app.data.db.LotoDatabase
+import com.lotoproba.app.data.network.SampleDataGenerator
 import com.lotoproba.app.data.repository.LotoRepository
 
 class DailySyncWorker(
@@ -34,6 +35,7 @@ class DailySyncWorker(
 
         val activeSourceId = syncPrefs.getActiveSourceId()
         val targetSource = dao.getSourceById(activeSourceId)
+            ?: dao.getSourceById(SampleDataGenerator.DEFAULT_WEB_SOURCE_ID)
             ?: dao.getAllSourcesOnce().firstOrNull()
             ?: return Result.success()
 
@@ -61,7 +63,7 @@ class DailySyncWorker(
                 Result.success()
             },
             onFailure = { error ->
-                val reason = error.message?.take(60) ?: "Hors ligne / erreur réseau"
+                val reason = error.message?.take(120) ?: "Hors ligne / erreur réseau"
                 syncPrefs.recordSyncResult(
                     System.currentTimeMillis(),
                     "Échec ($reason) — données locales conservées"

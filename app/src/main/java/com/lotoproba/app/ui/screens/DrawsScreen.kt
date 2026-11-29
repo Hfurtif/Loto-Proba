@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -369,6 +370,18 @@ fun DrawsScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
+                    Text(
+                        text = "Dernier tirage importé : ${latestDraw?.dateString ?: "Aucun tirage importé"}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("draws_latest_imported_date_text")
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
                     val urlLabel = if (currentSource?.url?.startsWith("asset://") == true) {
                         "CSV intégré : assets/niger_2years.csv"
                     } else {
@@ -384,16 +397,27 @@ fun DrawsScreen(
 
                     Spacer(modifier = Modifier.height(2.dp))
 
-                    val isHealthyStatus = currentSource?.lastUpdateStatus?.contains("succès", ignoreCase = true) == true ||
-                        currentSource?.lastUpdateStatus?.contains("jour", ignoreCase = true) == true ||
-                        currentSource?.lastUpdateStatus?.contains("intégrées", ignoreCase = true) == true ||
-                        currentSource?.lastUpdateStatus?.contains("chargé", ignoreCase = true) == true ||
-                        currentSource?.lastUpdateStatus?.contains("importé", ignoreCase = true) == true
+                    val sourceStatus = currentSource?.lastUpdateStatus.orEmpty()
+                    val hasSyncError = sourceStatus.contains("Échec", ignoreCase = true) ||
+                        sourceStatus.contains("Hors ligne", ignoreCase = true) ||
+                        sourceStatus.contains("Page non reconnue", ignoreCase = true) ||
+                        lastSyncText.contains("Échec", ignoreCase = true)
+                    val isHealthyStatus = !hasSyncError && (
+                        sourceStatus.contains("succès", ignoreCase = true) ||
+                            sourceStatus.contains("jour", ignoreCase = true) ||
+                            sourceStatus.contains("intégrées", ignoreCase = true) ||
+                            sourceStatus.contains("chargé", ignoreCase = true) ||
+                            sourceStatus.contains("importé", ignoreCase = true)
+                        )
                     Text(
                         text = "Statut : ${currentSource?.lastUpdateStatus ?: "Synchronisé"}",
                         fontSize = 11.sp,
-                        color = if (isHealthyStatus) colors.successAccent else colors.warningIcon,
-                        maxLines = 2,
+                        color = when {
+                            hasSyncError -> MaterialTheme.colorScheme.error
+                            isHealthyStatus -> colors.successAccent
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
 
@@ -408,6 +432,56 @@ fun DrawsScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("draws_last_sync_text")
                     )
+
+                    if (hasSyncError) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("draws_sync_error_banner"),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = "Erreur de synchronisation",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Synchronisation échouée",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val errorDetail = sourceStatus.takeIf {
+                                        it.contains("Échec", ignoreCase = true) ||
+                                            it.contains("Hors ligne", ignoreCase = true) ||
+                                            it.contains("Page non reconnue", ignoreCase = true)
+                                    } ?: lastSyncText
+                                    Text(
+                                        text = "$errorDetail — Les données locales restent disponibles.",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     if (latestDraw == null) {
                         Spacer(modifier = Modifier.height(8.dp))

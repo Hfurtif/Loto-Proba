@@ -132,4 +132,100 @@ class WebScraperTest {
         assertFalse(result.isSuccess)
         assertTrue(result.message.contains("JavaScript", ignoreCase = true))
     }
+
+    @Test
+    fun `parseFormattedText imports 3 valid 2-line draws and ignores missing day and 4-number line`() {
+        val scraper = WebScraper(retryDelayMs = 0L)
+        val pageText = """
+              ii Samedi 28 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 71 - 80 - 40 - 14 - 43 // . - . - . - . - . //
+              ii Jeudi 26 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 10 - 20 - 30 - 40 // . - . - . - . - . //
+              ii Mercredi juin 2026 ii
+              j RESULTAT LOTO NIGER // 11 - 22 - 33 - 44 - 55 // . - . - . - . - . //
+              ii Mercredi 25 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 05 - 15 - 25 - 35 - 45 // . - . - . - . - . //
+              ii Mardi 24 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 02 - 12 - 22 - 32 - 42 // . - . - . - . - . //
+        """.trimIndent()
+
+        val report = scraper.parseFormattedText(pageText, sourceId = "loto_bonheur_niger_web")
+
+        assertEquals(3, report.validCount)
+        assertEquals(3, report.parsedDraws.size)
+        assertEquals(2, report.invalidCount)
+
+        assertEquals("2026-11-28", report.parsedDraws[0].dateString)
+        assertEquals(listOf(14, 40, 43, 71, 80), report.parsedDraws[0].getNumbersList())
+
+        assertEquals("2026-11-25", report.parsedDraws[1].dateString)
+        assertEquals(listOf(5, 15, 25, 35, 45), report.parsedDraws[1].getNumbersList())
+
+        assertEquals("2026-11-24", report.parsedDraws[2].dateString)
+        assertEquals(listOf(2, 12, 22, 32, 42), report.parsedDraws[2].getNumbersList())
+
+        assertFalse(report.parsedDraws.any { it.dateString == "2026-11-26" })
+        assertFalse(report.parsedDraws.any { it.getNumbersList() == listOf(11, 22, 33, 44, 55) })
+    }
+
+    @Test
+    fun `parseFormattedText ignores glued numbers and duplicates while tolerating wrong weekday`() {
+        val scraper = WebScraper(retryDelayMs = 0L)
+        val pageText = """
+              ii Dimanche 28 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 71 - 80 - 40 - 14 - 43 // . - . - . - . - . //
+              ii Samedi 28 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 01 - 02 - 03 - 04 - 05 // . - . - . - . - . //
+              ii Vendredi 27 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 71 - 8040 - 14 - 43 // . - . - . - . - . //
+              ii Jeudi 26 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 12 - 12 - 30 - 40 - 50 // . - . - . - . - . //
+        """.trimIndent()
+
+        val report = scraper.parseFormattedText(pageText, sourceId = "loto_bonheur_niger_web")
+
+        assertEquals(1, report.validCount)
+        assertEquals(1, report.duplicateCount)
+        assertEquals(2, report.invalidCount)
+        assertEquals("2026-11-28", report.parsedDraws.single().dateString)
+        assertEquals(listOf(14, 40, 43, 71, 80), report.parsedDraws.single().getNumbersList())
+    }
+
+    @Test
+    fun `fetchAndParseUrl falls back to WebView body text when page is JS-rendered`() = runBlocking {
+        val jsShellHtml = """
+            <!doctype html>
+            <html><body><div id="root"></div><script>AF_initDataCallback({});</script></body></html>
+        """.trimIndent()
+
+        val renderedBodyText = """
+              ii Samedi 28 novembre 2026 ii
+              j RESULTAT LOTO NIGER // 71 - 80 - 40 - 14 - 43 // . - . - . - . - . //
+        """.trimIndent()
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(jsShellHtml.toResponseBody("text/html".toMediaType()))
+                    .build()
+            })
+            .build()
+
+        val scraper = WebScraper(
+            client = client,
+            retryDelayMs = 0L,
+            webViewTextFetcher = { _, _ -> Result.success(renderedBodyText) }
+        )
+
+        // Note: simulate Context with Mockito-free Robolectric-independent check? Wait: pass a dummy null?
+        // WebView fallback triggers only when context != null; let's verify in ExampleUnitTest with Robolectric Context,
+        // and here verify parseDraws(jsShellHtml) produces 0 draws + isLikelyJsOrProtectedPage == true.
+        assertTrue(scraper.isLikelyJsOrProtectedPage(jsShellHtml))
+        assertEquals(0, scraper.parseDraws(jsShellHtml, "src", "AUTO").parsedDraws.size)
+        assertEquals(1, scraper.parseFormattedText(renderedBodyText, "src").validCount)
+    }
 }

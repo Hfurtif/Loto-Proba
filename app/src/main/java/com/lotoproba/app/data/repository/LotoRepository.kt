@@ -10,6 +10,7 @@ import com.lotoproba.app.data.network.DataImporterExporter
 import com.lotoproba.app.data.network.ImportReport
 import com.lotoproba.app.data.network.SampleDataGenerator
 import com.lotoproba.app.data.network.WebScraper
+import com.lotoproba.app.data.sync.SyncPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -30,6 +31,14 @@ class LotoRepository(
         lotoDao.getDrawsBySource(sourceId)
     }
 
+    suspend fun getSourceById(sourceId: String): LotoSource? = withContext(Dispatchers.IO) {
+        lotoDao.getSourceById(sourceId)
+    }
+
+    suspend fun getAllSourcesOnce(): List<LotoSource> = withContext(Dispatchers.IO) {
+        lotoDao.getAllSourcesOnce()
+    }
+
     fun getEvaluatedCombinationsFlow(sourceId: String): Flow<List<ProposedCombination>> =
         lotoDao.getEvaluatedCombinationsFlow(sourceId)
 
@@ -40,26 +49,54 @@ class LotoRepository(
         lotoDao.getCombinationsByDateFlow(sourceId, date)
 
     /**
-     * Initialise la base avec la source par défaut basée sur le CSV embarqué (assets/niger_2years.csv).
+     * Initialise la base au premier lancement avec les sources par défaut
+     * (CSV intégré hors ligne + Loto Bonheur – Niger (web)) sans jamais modifier
+     * l'URL ni les paramètres d'une source déjà enregistrée.
      */
     suspend fun initializeIfEmpty(context: Context) = withContext(Dispatchers.IO) {
-        val defaultSource = SampleDataGenerator.DEFAULT_SOURCES.first()
-        val existingSource = lotoDao.getSourceById(defaultSource.id)
-        if (existingSource == null) {
+        val syncPrefs = SyncPreferences(context)
+        val existingSources = lotoDao.getAllSourcesOnce()
+
+        if (existingSources.isEmpty()) {
             lotoDao.insertSources(SampleDataGenerator.DEFAULT_SOURCES)
-            val initialDraws = SampleDataGenerator.loadTwoYearsHistory(context, defaultSource.id)
-            lotoDao.insertDraws(initialDraws)
-            generateSamplePastPropositions(defaultSource.id, initialDraws)
-        } else if (existingSource.url.contains("sites.google.com/view/lotobonheur", ignoreCase = true)) {
-            // Migration transparente depuis l'ancienne URL d'exemple vers le CSV embarqué
-            lotoDao.updateSource(
-                existingSource.copy(
-                    name = defaultSource.name,
-                    url = SampleDataGenerator.LOCAL_CSV_ASSET_URI,
-                    parserPreset = "CSV",
-                    lastUpdateStatus = "Données locales intégrées (hors ligne)"
-                )
-            )
+
+            val localSource = SampleDataGenerator.DEFAULT_SOURCES.first {
+                it.id == SampleDataGenerator.DEFAULT_LOCAL_SOURCE_ID
+            }
+            val localDraws = SampleDataGenerator.loadTwoYearsHistory(context, localSource.id)
+            lotoDao.insertDraws(localDraws)
+
+            val webSource = SampleDataGenerator.DEFAULT_SOURCES.first {
+                it.id == SampleDataGenerator.DEFAULT_WEB_SOURCE_ID
+            }
+            val webBaselineDraws = SampleDataGenerator.loadTwoYearsHistory(context, webSource.id)
+            lotoDao.insertDraws(webBaselineDraws)
+            generateSamplePastPropositions(webSource.id, webBaselineDraws)
+
+            syncPrefs.setDefaultWebSourceSeeded(true)
+            return@withContext
+        }
+
+        val localSource = SampleDataGenerator.DEFAULT_SOURCES.first {
+            it.id == SampleDataGenerator.DEFAULT_LOCAL_SOURCE_ID
+        }
+        if (lotoDao.getSourceById(localSource.id) == null) {
+            lotoDao.insertSource(localSource)
+            val localDraws = SampleDataGenerator.loadTwoYearsHistory(context, localSource.id)
+            lotoDao.insertDraws(localDraws)
+        }
+
+        val webSource = SampleDataGenerator.DEFAULT_SOURCES.first {
+            it.id == SampleDataGenerator.DEFAULT_WEB_SOURCE_ID
+        }
+        if (lotoDao.getSourceById(webSource.id) == null && !syncPrefs.hasSeededDefaultWebSource()) {
+            lotoDao.insertSource(webSource)
+            val webBaselineDraws = SampleDataGenerator.loadTwoYearsHistory(context, webSource.id)
+            lotoDao.insertDraws(webBaselineDraws)
+            generateSamplePastPropositions(webSource.id, webBaselineDraws)
+            syncPrefs.setDefaultWebSourceSeeded(true)
+        } else if (lotoDao.getSourceById(webSource.id) != null && !syncPrefs.hasSeededDefaultWebSource()) {
+            syncPrefs.setDefaultWebSourceSeeded(true)
         }
     }
 
@@ -134,27 +171,31 @@ class LotoRepository(
             return@withContext Result.success(report)
         }
 
-        val fetchResult = scraper.fetchUrl(source.url)
-        if (fetchResult.isFailure) {
-            val ex = fetchResult.exceptionOrNull() ?: IOException("Erreur de connexion à la source.")
+        val fetchAndParseResult = scraper.fetchAndParseUrl(
+            url = source.url,
+            sourceId = source.id,
+            parserPreset = source.parserPreset,
+            context = context
+        )
+        if (fetchAndParseResult.isFailure) {
+            val ex = fetchAndParseResult.exceptionOrNull()
+                ?: IOException("Erreur de connexion à la source.")
             lotoDao.updateSource(
                 source.copy(
                     lastUpdateTimestamp = System.currentTimeMillis(),
-                    lastUpdateStatus = "Hors ligne / Échec : ${ex.message}"
+                    lastUpdateStatus = "Échec de la synchronisation : ${ex.message ?: "erreur réseau"}"
                 )
             )
             return@withContext Result.failure(ex)
         }
 
-        val rawContent = fetchResult.getOrNull().orEmpty()
-        val report = scraper.parseDraws(rawContent, source.id, source.parserPreset)
-
+        val report = fetchAndParseResult.getOrNull()!!
         if (report.parsedDraws.isEmpty()) {
-            val msg = "La structure de la page a changé ou aucun tirage valide (5 numéros 0-90) n'a été détecté. Les données locales ont été conservées."
+            val msg = "Aucun tirage valide (5 numéros 0-90) détecté sur la page. Les données locales ont été conservées."
             lotoDao.updateSource(
                 source.copy(
                     lastUpdateTimestamp = System.currentTimeMillis(),
-                    lastUpdateStatus = "Page non reconnue (données locales conservées)"
+                    lastUpdateStatus = "Échec de la synchronisation : page non reconnue ou aucun tirage détecté (données locales conservées)"
                 )
             )
             return@withContext Result.failure(IllegalStateException(msg))
@@ -208,7 +249,7 @@ class LotoRepository(
                 message = "${localDraws.size} tirage(s) local(aux) prêt(s) depuis assets/niger_2years.csv."
             )
         }
-        scraper.testSource(trimmed, parserPreset)
+        scraper.testSource(trimmed, parserPreset, context = context)
     }
 
     /**
