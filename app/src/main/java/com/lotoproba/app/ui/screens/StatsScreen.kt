@@ -1,5 +1,6 @@
 package com.lotoproba.app.ui.screens
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,12 +24,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lotoproba.app.data.model.LotoDraw
@@ -57,7 +61,10 @@ import com.lotoproba.app.ui.components.FrequencyBarChart
 import com.lotoproba.app.ui.components.LotoBall
 import com.lotoproba.app.ui.components.NumberTimelineChart
 import com.lotoproba.app.ui.components.StatsHonestyBanner
+import com.lotoproba.app.ui.theme.MyApplicationTheme
+import com.lotoproba.app.ui.theme.lotoSemanticColors
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(
     stats: List<NumberStat>,
@@ -80,7 +87,7 @@ fun StatsScreen(
     onRecalculateChiSquare: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: Graphiques & χ², 1: Chauds & Retards, 2: Paires & Trios, 3: 01..90
+    var selectedTab by remember { mutableIntStateOf(0) }
 
     val topHot = remember(stats) { stats.sortedByDescending { it.count }.take(5) }
     val topCold = remember(stats) { stats.sortedBy { it.count }.take(5) }
@@ -91,30 +98,63 @@ fun StatsScreen(
             .fillMaxSize()
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        TabRow(
+        SecondaryScrollableTabRow(
             selectedTabIndex = selectedTab,
+            edgePadding = 4.dp,
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.primary
         ) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Graphiques", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                text = {
+                    Text(
+                        text = "Graphiques & χ²",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Retards", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                text = {
+                    Text(
+                        text = "Retards & Récent",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             )
             Tab(
                 selected = selectedTab == 2,
                 onClick = { selectedTab = 2 },
-                text = { Text("Paires/Trios", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                text = {
+                    Text(
+                        text = "Paires & Trios",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             )
             Tab(
                 selected = selectedTab == 3,
                 onClick = { selectedTab = 3 },
-                text = { Text("Tableau", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                text = {
+                    Text(
+                        text = "Tableau 01–90",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             )
         }
 
@@ -163,6 +203,7 @@ fun StatsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GraphsAndChiSquareTab(
     stats: List<NumberStat>,
@@ -172,6 +213,8 @@ private fun GraphsAndChiSquareTab(
     onSelectNumberForCurve: (Int) -> Unit,
     onRecalculateChiSquare: () -> Unit
 ) {
+    val colors = lotoSemanticColors()
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -181,12 +224,13 @@ private fun GraphsAndChiSquareTab(
         }
 
         item(key = "chi_square_card") {
+            val isUniform = chiSquareResult.isCompatibleWithRandom
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("chi_square_card"),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (chiSquareResult.isCompatibleWithRandom) Color(0xFFEFF6FF) else Color(0xFFFEF3C7)
+                    containerColor = if (isUniform) colors.infoContainer else colors.warningContainer
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -203,14 +247,16 @@ private fun GraphsAndChiSquareTab(
                             Icon(
                                 AppIcons.Functions,
                                 contentDescription = null,
-                                tint = if (chiSquareResult.isCompatibleWithRandom) Color(0xFF2563EB) else Color(0xFFD97706)
+                                tint = if (isUniform) colors.infoAccent else colors.warningIcon
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Test d'équité du Chi-carré (χ²)",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
-                                color = Color(0xFF1E293B)
+                                color = if (isUniform) colors.infoTitle else colors.warningTitle,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -218,14 +264,15 @@ private fun GraphsAndChiSquareTab(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (chiSquareResult.isCompatibleWithRandom) Color(0xFFDBEAFE) else Color(0xFFFDE68A))
+                                    .background(if (isUniform) colors.infoSubContainer else colors.warningSubContainer)
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = if (chiSquareResult.isCompatibleWithRandom) "Hasard confirmé" else "Écart détecté",
+                                    text = if (isUniform) "Hasard confirmé" else "Écart détecté",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (chiSquareResult.isCompatibleWithRandom) Color(0xFF1D4ED8) else Color(0xFF92400E)
+                                    color = if (isUniform) colors.infoAccent else colors.warningTitle,
+                                    maxLines = 1
                                 )
                             }
                             IconButton(
@@ -238,7 +285,7 @@ private fun GraphsAndChiSquareTab(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = "Recalculer le test du Chi-carré",
                                     modifier = Modifier.size(18.dp),
-                                    tint = if (chiSquareResult.isCompatibleWithRandom) Color(0xFF2563EB) else Color(0xFFD97706)
+                                    tint = if (isUniform) colors.infoAccent else colors.warningIcon
                                 )
                             }
                         }
@@ -250,7 +297,7 @@ private fun GraphsAndChiSquareTab(
                         text = chiSquareResult.plainFrenchExplanation,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFF1E293B)
+                        color = if (isUniform) colors.infoTitle else colors.warningBody
                     )
 
                     if (chiSquareResult.hasSufficientData) {
@@ -259,25 +306,29 @@ private fun GraphsAndChiSquareTab(
                             text = "Théorique uniforme : ${"%.1f".format(chiSquareResult.expectedFrequencyPerNumber)} sorties/numéro • Observé : ${chiSquareResult.minObservedFrequency} à ${chiSquareResult.maxObservedFrequency} (${chiSquareResult.totalDrawsAnalyzed} tirages)",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF334155)
+                            color = if (isUniform) colors.infoBody else colors.warningBody
                         )
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = "Valeur χ² : ${"%.2f".format(chiSquareResult.chiSquareValue)} (seuil : ${chiSquareResult.criticalValue005})",
                             fontSize = 11.sp,
-                            color = Color(0xFF475569)
+                            color = if (isUniform) colors.infoMuted else colors.warningTitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "ddl : ${chiSquareResult.degreesOfFreedom} | p ≈ ${"%.3f".format(chiSquareResult.pValueApprox)}",
                             fontSize = 11.sp,
-                            color = Color(0xFF475569)
+                            color = if (isUniform) colors.infoMuted else colors.warningTitle,
+                            maxLines = 1
                         )
                     }
                 }
@@ -297,7 +348,9 @@ private fun GraphsAndChiSquareTab(
                         Text(
                             text = "Fréquences observées par numéro",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
@@ -328,7 +381,9 @@ private fun GraphsAndChiSquareTab(
                     Text(
                         text = "Courbe de l'historique chronologique",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Évolution des sorties passées et écarts pour le numéro sélectionné.",
@@ -363,6 +418,7 @@ private fun HotColdTab(
     onRecalculateGapsAndCold: () -> Unit,
     onSelectNumber: (Int) -> Unit
 ) {
+    val colors = lotoSemanticColors()
     val analyzedDraws = gapAndColdAnalysis?.totalDrawsAnalyzed ?: 0
     val effectiveWindow = gapAndColdAnalysis?.recentWindowSize ?: recentWindowSize
     val leastRecentItems = gapAndColdAnalysis?.leastRecentlyDrawn?.take(5).orEmpty()
@@ -392,12 +448,16 @@ private fun HotColdTab(
                             Text(
                                 text = "Analyse des retards & sorties récentes",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Sur $analyzedDraws tirage(s) • Fenêtre récente : $effectiveWindow tirages",
                                 fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         IconButton(
@@ -424,7 +484,7 @@ private fun HotColdTab(
                             FilterChip(
                                 selected = recentWindowSize == windowOption,
                                 onClick = { onSelectRecentWindowSize(windowOption) },
-                                label = { Text("$windowOption tirages", fontSize = 11.sp) },
+                                label = { Text("$windowOption tirages", fontSize = 11.sp, maxLines = 1) },
                                 modifier = Modifier.testTag("recent_window_${windowOption}_chip")
                             )
                         }
@@ -437,17 +497,19 @@ private fun HotColdTab(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2))
+                colors = CardDefaults.cardColors(containerColor = colors.hotContainer)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(AppIcons.LocalFireDepartment, contentDescription = null, tint = Color(0xFFEF4444))
+                        Icon(AppIcons.LocalFireDepartment, contentDescription = null, tint = colors.hotAccent)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Top 5 Numéros les plus fréquents (Passé)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = Color(0xFF991B1B)
+                            color = colors.hotTitle,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -468,8 +530,8 @@ private fun HotColdTab(
                             ) {
                                 LotoBall(number = item.number, variant = BallVariant.HOT, size = 42.dp)
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("${item.count} sorties", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF991B1B))
-                                Text("${"%.1f".format(item.frequencyPercent)} %", fontSize = 10.sp, color = Color(0xFF475569))
+                                Text("${item.count} sorties", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = colors.hotTitle)
+                                Text("${"%.1f".format(item.frequencyPercent)} %", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -481,23 +543,25 @@ private fun HotColdTab(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F9FF))
+                colors = CardDefaults.cardColors(containerColor = colors.coldContainer)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(AppIcons.SevereCold, contentDescription = null, tint = Color(0xFF0284C7))
+                        Icon(AppIcons.SevereCold, contentDescription = null, tint = colors.coldAccent)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Moins Sortis Récemment ($effectiveWindow derniers tirages)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = Color(0xFF0369A1)
+                            color = colors.coldTitle,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         text = "Numéros ayant le moins d'apparitions observées sur la période récente.",
                         fontSize = 11.sp,
-                        color = Color(0xFF075985)
+                        color = colors.coldBody
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -522,12 +586,12 @@ private fun HotColdTab(
                                         text = "${item.recentAppearances} récent(s)",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp,
-                                        color = Color(0xFF0369A1)
+                                        color = colors.coldTitle
                                     )
                                     Text(
                                         text = "Retard: ${item.drawsSinceLastAppearance}",
                                         fontSize = 10.sp,
-                                        color = Color(0xFF475569)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -548,8 +612,8 @@ private fun HotColdTab(
                                 ) {
                                     LotoBall(number = item.number, variant = BallVariant.COLD, size = 42.dp)
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    Text("${item.count} sorties", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF0369A1))
-                                    Text("${"%.1f".format(item.frequencyPercent)} %", fontSize = 10.sp, color = Color(0xFF475569))
+                                    Text("${item.count} sorties", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = colors.coldTitle)
+                                    Text("${"%.1f".format(item.frequencyPercent)} %", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -562,23 +626,25 @@ private fun HotColdTab(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB))
+                colors = CardDefaults.cardColors(containerColor = colors.warningContainer)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(AppIcons.Schedule, contentDescription = null, tint = Color(0xFFD97706))
+                        Icon(AppIcons.Schedule, contentDescription = null, tint = colors.warningIcon)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Plus Grands Retards (Tirages écoulés)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = Color(0xFF92400E)
+                            color = colors.warningTitle,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         text = "Nombre de tirages écoulés depuis la dernière apparition observée de chaque numéro.",
                         fontSize = 11.sp,
-                        color = Color(0xFF78350F)
+                        color = colors.warningBody
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -603,12 +669,12 @@ private fun HotColdTab(
                                         text = "${item.drawsSinceLastAppearance} tirages",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp,
-                                        color = Color(0xFF92400E)
+                                        color = colors.warningTitle
                                     )
                                     Text(
                                         text = if (item.neverAppeared) "Jamais sorti" else "Max: ${item.maxGap}",
                                         fontSize = 10.sp,
-                                        color = Color(0xFF475569)
+                                        color = colors.warningBody
                                     )
                                 }
                             }
@@ -629,8 +695,8 @@ private fun HotColdTab(
                                 ) {
                                     LotoBall(number = item.number, variant = BallVariant.GOLD, size = 42.dp)
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    Text("${item.currentGap} tirages", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF92400E))
-                                    Text("Max: ${item.maxGap}", fontSize = 10.sp, color = Color(0xFF475569))
+                                    Text("${item.currentGap} tirages", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = colors.warningTitle)
+                                    Text("Max: ${item.maxGap}", fontSize = 10.sp, color = colors.warningBody)
                                 }
                             }
                         }
@@ -674,12 +740,16 @@ private fun PairsAndTriosTab(
                             Text(
                                 text = "Analyse de co-occurrence observée",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Analysé sur $analyzedDrawsCount tirage(s) historique(s)",
                                 fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         IconButton(
@@ -706,7 +776,7 @@ private fun PairsAndTriosTab(
                             FilterChip(
                                 selected = selectedLimit == limitOption,
                                 onClick = { onSelectLimit(limitOption) },
-                                label = { Text("Top $limitOption", fontSize = 11.sp) },
+                                label = { Text("Top $limitOption", fontSize = 11.sp, maxLines = 1) },
                                 modifier = Modifier.testTag("pair_trio_limit_${limitOption}_chip")
                             )
                         }
@@ -719,7 +789,9 @@ private fun PairsAndTriosTab(
             Text(
                 text = "Paires les plus fréquentes (Fréquences observées)",
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -768,12 +840,14 @@ private fun PairsAndTriosTab(
                                 text = "${pair.count} fois ensemble",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
                             )
                             Text(
                                 text = "Fréquence observée : ${"%.1f".format(pair.frequencyPercent)} %",
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
@@ -786,7 +860,9 @@ private fun PairsAndTriosTab(
             Text(
                 text = "Trios les plus fréquents (3 numéros observés ensemble)",
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -836,12 +912,14 @@ private fun PairsAndTriosTab(
                                 text = "${trio.count} fois",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
                             )
                             Text(
                                 text = "Fréquence observée : ${"%.1f".format(trio.frequencyPercent)} %",
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
@@ -858,7 +936,7 @@ private fun AllNumbersTab(
     onRecalculateFrequencies01To90: () -> Unit,
     onSelectNumber: (Int) -> Unit
 ) {
-    var sortMode by remember { mutableIntStateOf(0) } // 0: 01..90, 1: Par sorties DESC, 2: Par écart DESC
+    var sortMode by remember { mutableIntStateOf(0) }
 
     val frequencyLookup = remember(frequencies01To90) {
         frequencies01To90.associateBy { it.number }
@@ -903,7 +981,7 @@ private fun AllNumbersTab(
                                 onRecalculateFrequencies01To90()
                             }
                         },
-                        label = { Text(label, fontSize = 11.sp) }
+                        label = { Text(label, fontSize = 11.sp, maxLines = 1) }
                     )
                 }
             }
@@ -931,19 +1009,21 @@ private fun AllNumbersTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         LotoBall(number = item.number, size = 36.dp)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
                                 text = "Numéro $displayLabel",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                maxLines = 1
                             )
                             Text(
                                 text = "Récents (30j) : ${item.recentCount}",
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
@@ -953,16 +1033,52 @@ private fun AllNumbersTab(
                             text = "$displayCount sorties (${"%.1f".format(displayPercent)} %)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
                         )
                         Text(
                             text = "Écart actuel : ${item.currentGap} (Max: ${item.maxGap})",
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f, name = "Stats 320dp 1.5x")
+@Preview(showBackground = true, widthDp = 360, name = "Stats 360dp")
+@Preview(showBackground = true, widthDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Stats 411dp Sombre")
+@Composable
+private fun StatsScreenPreview() {
+    MyApplicationTheme {
+        StatsScreen(
+            stats = listOf(
+                NumberStat(17, 25, 4.5, 4, 3, 18),
+                NumberStat(45, 22, 4.0, 3, 7, 20),
+                NumberStat(82, 18, 3.2, 1, 12, 26)
+            ),
+            draws = emptyList(),
+            topPairs = emptyList(),
+            topTrios = emptyList(),
+            chiSquareResult = ChiSquareResult(
+                chiSquareValue = 82.4,
+                degreesOfFreedom = 90,
+                criticalValue005 = 113.145,
+                pValueApprox = 0.701,
+                isCompatibleWithRandom = true,
+                plainFrenchExplanation = "La répartition observée est statistiquement compatible avec un tirage aléatoire uniforme.",
+                hasSufficientData = true,
+                totalDrawsAnalyzed = 200,
+                expectedFrequencyPerNumber = 11.0,
+                minObservedFrequency = 6,
+                maxObservedFrequency = 18
+            ),
+            selectedNumberForCurve = 17,
+            onSelectNumberForCurve = {}
+        )
     }
 }

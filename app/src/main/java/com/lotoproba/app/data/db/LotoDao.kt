@@ -52,6 +52,9 @@ interface LotoDao {
     @Query("SELECT * FROM loto_sources ORDER BY name ASC")
     fun getAllSourcesFlow(): Flow<List<LotoSource>>
 
+    @Query("SELECT * FROM loto_sources ORDER BY name ASC")
+    suspend fun getAllSourcesOnce(): List<LotoSource>
+
     @Query("SELECT * FROM loto_sources WHERE id = :id LIMIT 1")
     suspend fun getSourceById(id: String): LotoSource?
 

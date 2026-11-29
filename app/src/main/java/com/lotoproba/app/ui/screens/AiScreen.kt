@@ -1,5 +1,6 @@
 package com.lotoproba.app.ui.screens
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,10 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lotoproba.app.data.model.AiEvaluationRecord
@@ -52,6 +56,8 @@ import com.lotoproba.app.ui.components.AppIcons
 import com.lotoproba.app.ui.components.BallVariant
 import com.lotoproba.app.ui.components.LotoBall
 import com.lotoproba.app.ui.components.StatsHonestyBanner
+import com.lotoproba.app.ui.theme.MyApplicationTheme
+import com.lotoproba.app.ui.theme.lotoSemanticColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -60,16 +66,17 @@ fun AiScreen(
     isKeyConfigured: Boolean,
     isAiGenerating: Boolean,
     isAiEvaluating: Boolean,
-    latestPrediction: AiEvaluationRecord?,
+    latestSummary: AiEvaluationRecord?,
     aiEvaluations: List<AiEvaluationRecord>,
     latestDraw: LotoDraw?,
     onSaveApiKey: (String) -> Unit,
     onClearApiKey: () -> Unit,
-    onGeneratePrediction: () -> Unit,
+    onGenerateSummary: () -> Unit,
     onEvaluateLatestDraw: () -> Unit,
     onDeleteEvaluation: (AiEvaluationRecord) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = lotoSemanticColors()
     var apiKeyInput by remember(customApiKey) { mutableStateOf(customApiKey) }
     var isApiKeyMasked by remember { mutableStateOf(true) }
     var isApiKeySectionExpanded by remember { mutableStateOf(false) }
@@ -93,14 +100,14 @@ fun AiScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -108,7 +115,11 @@ fun AiScreen(
                                     .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(AppIcons.AutoAwesome, contentDescription = null, tint = Color.White)
+                                Icon(
+                                    AppIcons.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary
+                                )
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
@@ -116,26 +127,43 @@ fun AiScreen(
                                     text = "Analyste statistique IA",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Synthèse descriptive & comparaison rétrospective",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
-                        val statusText = if (customApiKey.isNotEmpty()) "Clé Perso" else if (isKeyConfigured) "Clé Active" else "Mode Local"
-                        val statusColor = if (isKeyConfigured) Color(0xFF10B981) else Color(0xFFF59E0B)
+                        val statusText = when {
+                            customApiKey.isNotEmpty() -> "Clé Perso"
+                            isKeyConfigured -> "Clé Active"
+                            else -> "Mode Local"
+                        }
+                        val badgeContainer = if (isKeyConfigured) colors.successContainer else colors.warningContainer
+                        val badgeText = if (isKeyConfigured) colors.successText else colors.warningTitle
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(statusColor.copy(alpha = 0.15f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .background(badgeContainer)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .testTag("ai_status_badge")
                         ) {
-                            Text(statusText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = statusColor)
+                            Text(
+                                text = statusText,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
@@ -163,13 +191,17 @@ fun AiScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { isApiKeySectionExpanded = !isApiKeySectionExpanded }
                             .padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(
                                 AppIcons.Key,
                                 contentDescription = null,
@@ -180,7 +212,9 @@ fun AiScreen(
                             Text(
                                 text = "Paramètres de la Clé API Gemini (optionnel)",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Icon(
@@ -193,7 +227,7 @@ fun AiScreen(
                     AnimatedVisibility(visible = isApiKeySectionExpanded) {
                         Column(modifier = Modifier.padding(top = 10.dp)) {
                             Text(
-                                text = "Sans clé API, l'application fonctionne entièrement en mode statistique local. Vous pouvez saisir une clé Gemini personnelle si vous souhaitez des synthèses textuelles enrichies :",
+                                text = "Sans clé API, l'application fonctionne entièrement en mode statistique local. Votre clé est chiffrée localement et transmise uniquement dans l'en-tête HTTP sécurisé.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -203,8 +237,8 @@ fun AiScreen(
                             OutlinedTextField(
                                 value = apiKeyInput,
                                 onValueChange = { apiKeyInput = it },
-                                label = { Text("Clé API Gemini (AIzaSy...)") },
-                                placeholder = { Text("Collez votre clé API ici") },
+                                label = { Text("Clé API Gemini (AIzaSy...)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                placeholder = { Text("Collez votre clé API ici", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 visualTransformation = if (isApiKeyMasked) PasswordVisualTransformation() else VisualTransformation.None,
@@ -223,16 +257,36 @@ fun AiScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Button(
-                                    onClick = { onSaveApiKey(apiKeyInput) },
-                                    modifier = Modifier.weight(1f),
+                                OutlinedButton(
+                                    onClick = { isApiKeyMasked = !isApiKeyMasked },
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
-                                    Text("Enregistrer la clé", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (isApiKeyMasked) "Afficher" else "Masquer",
+                                        fontSize = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Button(
+                                    onClick = { onSaveApiKey(apiKeyInput) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Enregistrer",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
 
                                 if (customApiKey.isNotEmpty()) {
@@ -241,9 +295,15 @@ fun AiScreen(
                                             onClearApiKey()
                                             apiKeyInput = ""
                                         },
+                                        modifier = Modifier.heightIn(min = 48.dp),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Réinitialiser", fontSize = 12.sp)
+                                        Text(
+                                            text = "Réinitialiser",
+                                            fontSize = 12.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -253,14 +313,14 @@ fun AiScreen(
             }
         }
 
-        // Deux boutons d'action
+        // Deux boutons d'action (sans hauteur fixe, maxLines = 2)
         item(key = "ai_action_buttons") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = onGeneratePrediction,
+                    onClick = onGenerateSummary,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     enabled = !isAiGenerating && !isAiEvaluating
                 ) {
@@ -271,11 +331,22 @@ fun AiScreen(
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Synthèse IA en cours...", fontSize = 14.sp)
+                        Text(
+                            text = "Synthèse IA en cours...",
+                            fontSize = 13.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     } else {
                         Icon(AppIcons.Psychology, contentDescription = null, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("1. Générer une synthèse historique (IA)", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "1. Générer une synthèse historique (IA)",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -283,21 +354,28 @@ fun AiScreen(
                     onClick = onEvaluateLatestDraw,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     enabled = !isAiGenerating && !isAiEvaluating && latestDraw != null
                 ) {
                     if (isAiEvaluating) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Comparaison en cours...", fontSize = 14.sp)
+                        Text(
+                            text = "Comparaison en cours...",
+                            fontSize = 13.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     } else {
                         Icon(AppIcons.Verified, contentDescription = null, modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "2. Comparer au dernier tirage enregistré",
                             fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -314,22 +392,25 @@ fun AiScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = "BILAN RÉTROSPECTIF DU TIRAGE",
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.5.sp,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = latestEvaluated.actualDrawDate ?: "",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
 
@@ -340,17 +421,14 @@ fun AiScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (hasMultipleMatches) Color(0xFF10B981).copy(alpha = 0.15f)
-                                    else Color(0xFFF59E0B).copy(alpha = 0.15f)
-                                )
+                                .background(if (hasMultipleMatches) colors.successContainer else colors.warningContainer)
                                 .padding(10.dp)
                         ) {
                             Text(
                                 text = latestEvaluated.verdictSummary ?: "Comparaison terminée",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp,
-                                color = if (hasMultipleMatches) Color(0xFF047857) else Color(0xFFB45309)
+                                color = if (hasMultipleMatches) colors.successText else colors.warningTitle
                             )
                         }
 
@@ -419,7 +497,9 @@ fun AiScreen(
                                         text = "Rappel méthodologique",
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -437,7 +517,7 @@ fun AiScreen(
             }
         }
 
-        val activeSummary = latestPrediction
+        val activeSummary = latestSummary
         if (activeSummary != null) {
             item(key = "ai_latest_summary") {
                 Card(
@@ -446,16 +526,18 @@ fun AiScreen(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = "SYNTHÈSE IA DU : ${activeSummary.targetDate}",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Box(
                                 modifier = Modifier
@@ -464,30 +546,39 @@ fun AiScreen(
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    "Indice ${activeSummary.confidenceScore}%",
+                                    text = "Indice descriptif ${activeSummary.confidenceScore}%",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Repère (NAP 1) :", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Spacer(modifier = Modifier.width(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Repère (NAP 1) :",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
                             LotoBall(
                                 number = activeSummary.bankerN1,
                                 size = 40.dp,
                                 variant = BallVariant.GOLD,
                                 isSelected = true
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                "Repère fréquentiel observé",
+                                text = "Repère fréquentiel observé",
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             )
                         }
 
@@ -551,6 +642,8 @@ fun AiScreen(
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
@@ -577,19 +670,25 @@ fun AiScreen(
                             Text(
                                 text = "Synthèse du ${record.targetDate}",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Repère : ${record.bankerN1} • Perm 5 : ${record.perm5Csv}",
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (record.evaluated) {
                                 Text(
                                     text = record.verdictSummary ?: "Évalué",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (record.matchedCount >= 2) Color(0xFF047857) else Color(0xFFB45309)
+                                    color = if (record.matchedCount >= 2) colors.successAccent else colors.warningIcon,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -609,5 +708,39 @@ fun AiScreen(
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f, name = "AI 320dp 1.5x")
+@Preview(showBackground = true, widthDp = 360, name = "AI 360dp")
+@Preview(showBackground = true, widthDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "AI 411dp Sombre")
+@Composable
+private fun AiScreenPreview() {
+    MyApplicationTheme {
+        AiScreen(
+            customApiKey = "",
+            isKeyConfigured = false,
+            isAiGenerating = false,
+            isAiEvaluating = false,
+            latestSummary = AiEvaluationRecord(
+                id = 1,
+                sourceId = "niger_loto",
+                dateGenerated = "2026-11-28",
+                targetDate = "2026-11-29",
+                bankerN1 = 17,
+                nap2PairsCsv = "17-45,17-82",
+                nap3TriosCsv = "17-45-82",
+                perm5Csv = "5,17,45,68,82",
+                confidenceScore = 62,
+                aiReasoning = "Synthèse descriptive locale sur les fréquences passées."
+            ),
+            aiEvaluations = emptyList(),
+            latestDraw = LotoDraw(1, "niger_loto", "2026-11-28", "Principal", 5, 17, 42, 68, 89),
+            onSaveApiKey = {},
+            onClearApiKey = {},
+            onGenerateSummary = {},
+            onEvaluateLatestDraw = {},
+            onDeleteEvaluation = {}
+        )
     }
 }

@@ -1,5 +1,6 @@
 package com.lotoproba.app.ui.screens
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lotoproba.app.data.model.ProposedCombination
@@ -37,13 +39,18 @@ import com.lotoproba.app.ui.components.AppIcons
 import com.lotoproba.app.ui.components.BallVariant
 import com.lotoproba.app.ui.components.LotoBall
 import com.lotoproba.app.ui.components.StatsHonestyBanner
+import com.lotoproba.app.ui.theme.MyApplicationTheme
+import com.lotoproba.app.ui.theme.lotoSemanticColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrackingScreen(
     trackedCombinations: List<ProposedCombination>,
     summary: TrackingSummary,
     modifier: Modifier = Modifier
 ) {
+    val colors = lotoSemanticColors()
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -58,22 +65,24 @@ fun TrackingScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF))
+                colors = CardDefaults.cardColors(containerColor = colors.infoContainer)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(AppIcons.Balance, contentDescription = null, tint = Color(0xFF2563EB))
+                            Icon(AppIcons.Balance, contentDescription = null, tint = colors.infoAccent)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Bilan cumulé vs Hasard pur",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = Color(0xFF1E293B)
+                                color = colors.infoTitle,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -81,40 +90,38 @@ fun TrackingScreen(
                             text = "${summary.totalTestedCombinations} sélections évaluées",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF475569)
+                            color = colors.infoMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Moyenne observée", fontSize = 11.sp, color = Color(0xFF475569))
+                            Text("Moyenne observée", fontSize = 11.sp, color = colors.infoMuted, maxLines = 1)
                             Text(
                                 text = "${"%.3f".format(summary.averageMatchesObserved)} correspondance",
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp,
-                                color = Color(0xFF2563EB)
+                                fontSize = 14.5.sp,
+                                color = colors.infoAccent,
+                                maxLines = 1
                             )
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(36.dp)
-                                .background(Color(0xFFCBD5E1))
-                        )
-
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Espérance théorique", fontSize = 11.sp, color = Color(0xFF475569))
+                            Text("Espérance théorique", fontSize = 11.sp, color = colors.infoMuted, maxLines = 1)
                             Text(
                                 text = "0,275 correspondance",
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp,
-                                color = Color(0xFF059669)
+                                fontSize = 14.5.sp,
+                                color = colors.successAccent,
+                                maxLines = 1
                             )
                         }
                     }
@@ -125,7 +132,9 @@ fun TrackingScreen(
                         text = "Répartition observée vs Théorique :",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B)
+                        color = colors.infoTitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -166,13 +175,13 @@ fun TrackingScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFDBEAFE))
+                            .background(colors.infoSubContainer)
                             .padding(10.dp)
                     ) {
                         Text(
                             text = summary.conclusionText,
                             fontSize = 12.sp,
-                            color = Color(0xFF1E3A8A),
+                            color = colors.infoTitle,
                             lineHeight = 16.sp
                         )
                     }
@@ -184,7 +193,9 @@ fun TrackingScreen(
             Text(
                 text = "Historique des comparaisons archivées :",
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -212,7 +223,9 @@ fun TrackingScreen(
                             Text(
                                 text = "Aucune sélection archivée pour le moment.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -229,6 +242,7 @@ fun TrackingScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DistributionRow(
     label: String,
@@ -236,17 +250,20 @@ private fun DistributionRow(
     theoreticalPct: Double,
     count: Int
 ) {
+    val colors = lotoSemanticColors()
     Column(modifier = Modifier.padding(vertical = 3.dp)) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(text = "$label ($count fois)", fontSize = 11.sp, color = Color(0xFF334155))
+            Text(text = "$label ($count fois)", fontSize = 11.sp, color = colors.infoBody, maxLines = 1)
             Text(
                 text = "Obs : ${"%.1f".format(observedPct)} % | Théo : ${"%.1f".format(theoreticalPct)} %",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFF475569)
+                color = colors.infoMuted,
+                maxLines = 1
             )
         }
         Spacer(modifier = Modifier.height(2.dp))
@@ -256,8 +273,8 @@ private fun DistributionRow(
                 .fillMaxWidth()
                 .height(5.dp)
                 .clip(RoundedCornerShape(3.dp)),
-            color = Color(0xFF3B82F6),
-            trackColor = Color(0xFFE2E8F0)
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = colors.dividerLine.copy(alpha = 0.5f)
         )
     }
 }
@@ -265,6 +282,7 @@ private fun DistributionRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrackedCombinationCard(item: ProposedCombination) {
+    val colors = lotoSemanticColors()
     val matchedList = item.getMatchedNumbersList()
     val allNumbers = item.getNumbersList()
 
@@ -275,23 +293,25 @@ private fun TrackedCombinationCard(item: ProposedCombination) {
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "Tirage du ${item.targetDateString}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "(#${item.rank})",
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
 
@@ -304,14 +324,14 @@ private fun TrackedCombinationCard(item: ProposedCombination) {
                         else -> item.matchedCount >= 3
                     }
                     val badgeColor = when {
-                        isFullMatch -> Color(0xFFD1FAE5)
-                        item.matchedCount > 0 -> Color(0xFFDBEAFE)
-                        else -> Color(0xFFF1F5F9)
+                        isFullMatch -> colors.successContainer
+                        item.matchedCount > 0 -> colors.infoSubContainer
+                        else -> colors.neutralBadgeContainer
                     }
                     val textColor = when {
-                        isFullMatch -> Color(0xFF047857)
-                        item.matchedCount > 0 -> Color(0xFF1D4ED8)
-                        else -> Color(0xFF64748B)
+                        isFullMatch -> colors.successText
+                        item.matchedCount > 0 -> colors.infoAccent
+                        else -> colors.neutralBadgeText
                     }
                     val statusText = when (totalNums) {
                         1 -> if (item.matchedCount == 1) "NAP 1 observé (1/1)" else "Non sorti"
@@ -330,21 +350,25 @@ private fun TrackedCombinationCard(item: ProposedCombination) {
                             text = statusText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = textColor
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 } else {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFFEF3C7))
+                            .background(colors.warningContainer)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = "En attente du tirage",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF92400E)
+                            color = colors.warningTitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -375,24 +399,64 @@ private fun TrackedCombinationCard(item: ProposedCombination) {
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "Indice : ${item.scorePercent}% (${item.weightsSummary})",
+                    text = "Indice descriptif : ${item.scorePercent}% (${item.weightsSummary})",
                     fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (item.evaluated && matchedList.isNotEmpty()) {
                     Text(
                         text = "Observé(s) : ${matchedList.joinToString(", ")}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF10B981)
+                        color = colors.successAccent,
+                        maxLines = 1
                     )
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f, name = "Tracking 320dp 1.5x")
+@Preview(showBackground = true, widthDp = 360, name = "Tracking 360dp")
+@Preview(showBackground = true, widthDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Tracking 411dp Sombre")
+@Composable
+private fun TrackingScreenPreview() {
+    MyApplicationTheme {
+        TrackingScreen(
+            trackedCombinations = listOf(
+                ProposedCombination(
+                    id = 1,
+                    sourceId = "niger_loto",
+                    targetDateString = "2026-11-28",
+                    rank = 1,
+                    numbersCsv = "5,17,45,68,82",
+                    scorePercent = 72.0,
+                    weightsSummary = "Réc:40% | Glob:30% | Ret:30%",
+                    evaluated = true,
+                    matchedCount = 1,
+                    matchedNumbersCsv = "17"
+                )
+            ),
+            summary = TrackingSummary(
+                totalTestedCombinations = 10,
+                totalMatches = 3,
+                averageMatchesObserved = 0.30,
+                averageMatchesExpected = 0.2747,
+                count0 = 7,
+                count1 = 3,
+                count2 = 0,
+                count3Plus = 0,
+                conclusionText = "Écart normal conforme aux probabilités théoriques."
+            )
+        )
     }
 }

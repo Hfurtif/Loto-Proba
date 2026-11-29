@@ -185,6 +185,33 @@ class LotoRepository(
     }
 
     /**
+     * Teste une source web ou locale avant de l'enregistrer et renvoie les 5 premiers tirages détectés.
+     */
+    suspend fun testSource(
+        url: String,
+        parserPreset: String = "AUTO",
+        context: Context? = appContext
+    ): com.lotoproba.app.data.network.SourceTestResult = withContext(Dispatchers.IO) {
+        val trimmed = url.trim()
+        if (trimmed.startsWith("asset://")) {
+            val ctx = context ?: return@withContext com.lotoproba.app.data.network.SourceTestResult(
+                isSuccess = false,
+                message = "Contexte indisponible pour tester le CSV embarqué."
+            )
+            val localDraws = SampleDataGenerator.loadTwoYearsHistory(ctx, "preview_local")
+            return@withContext com.lotoproba.app.data.network.SourceTestResult(
+                isSuccess = localDraws.isNotEmpty(),
+                previewDraws = localDraws.take(5),
+                validCount = localDraws.size,
+                duplicateCount = 0,
+                invalidCount = 0,
+                message = "${localDraws.size} tirage(s) local(aux) prêt(s) depuis assets/niger_2years.csv."
+            )
+        }
+        scraper.testSource(trimmed, parserPreset)
+    }
+
+    /**
      * Importation manuelle de texte ou CSV avec dédoublonnage par date.
      */
     suspend fun importManualContent(

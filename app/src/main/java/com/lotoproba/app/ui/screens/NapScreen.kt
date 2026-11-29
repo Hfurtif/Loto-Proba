@@ -3,6 +3,7 @@ package com.lotoproba.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,8 +41,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +59,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lotoproba.app.stats.DailyNapPackage
@@ -65,7 +70,10 @@ import com.lotoproba.app.ui.components.AppIcons
 import com.lotoproba.app.ui.components.BallVariant
 import com.lotoproba.app.ui.components.LotoBall
 import com.lotoproba.app.ui.components.StatsHonestyBanner
+import com.lotoproba.app.ui.theme.MyApplicationTheme
+import com.lotoproba.app.ui.theme.lotoSemanticColors
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NapScreen(
     napPackage: DailyNapPackage,
@@ -88,8 +96,9 @@ fun NapScreen(
             .fillMaxSize()
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        TabRow(
+        SecondaryScrollableTabRow(
             selectedTabIndex = selectedMode,
+            edgePadding = 4.dp,
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.primary
         ) {
@@ -101,7 +110,9 @@ fun NapScreen(
                     Text(
                         text = "Synthèse Auto",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             )
@@ -113,7 +124,9 @@ fun NapScreen(
                     Text(
                         text = "Mes Chiffres",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             )
@@ -150,6 +163,7 @@ private fun AutoNapProposalsContent(
     onSwitchToUserNumbers: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = lotoSemanticColors()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -191,12 +205,16 @@ private fun AutoNapProposalsContent(
                             Text(
                                 text = "Inspecter vos propres chiffres ?",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Saisissez-les dans « Mes Chiffres » pour consulter leur historique et ratio théorique.",
                                 fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -205,7 +223,8 @@ private fun AutoNapProposalsContent(
                         text = "Analyser →",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
                     )
                 }
             }
@@ -215,14 +234,14 @@ private fun AutoNapProposalsContent(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF))
+                colors = CardDefaults.cardColors(containerColor = colors.infoContainer)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             AppIcons.Verified,
                             contentDescription = null,
-                            tint = Color(0xFF2563EB),
+                            tint = colors.infoAccent,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -230,7 +249,9 @@ private fun AutoNapProposalsContent(
                             text = "Comprendre les formats NAP",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
-                            color = Color(0xFF1E293B)
+                            color = colors.infoTitle,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -241,7 +262,7 @@ private fun AutoNapProposalsContent(
                             "• NAP 2 (N2) : Observation de paires fréquemment réunies dans le passé.\n" +
                             "• NAP 3 (N3) : Observation de trios historiques réunis sur un même tirage.",
                         fontSize = 12.sp,
-                        color = Color(0xFF334155),
+                        color = colors.infoBody,
                         lineHeight = 17.sp
                     )
                 }
@@ -257,44 +278,49 @@ private fun AutoNapProposalsContent(
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFF59E0B))
+                                    .background(Color(0xFFD97706))
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = "NAP 1 (N1)",
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp,
-                                    color = Color.White
+                                    color = Color.White,
+                                    maxLines = 1
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Repère fréquentiel",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFFEF3C7))
+                                .background(colors.warningContainer)
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "Indice passé ${napPackage.mainBankerNap1.confidencePercent}%",
+                                text = "Indice descriptif ${napPackage.mainBankerNap1.confidencePercent}%",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = Color(0xFF92400E)
+                                color = colors.warningTitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -319,12 +345,15 @@ private fun AutoNapProposalsContent(
                                     text = "Numéro $bankerNum",
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 20.sp,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
                                 )
                                 Text(
                                     text = napPackage.mainBankerNap1.description,
                                     fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -363,7 +392,8 @@ private fun AutoNapProposalsContent(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.align(Alignment.CenterVertically)
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                                maxLines = 1
                             )
                             napPackage.alternativeNap1.forEach { alt ->
                                 LotoBall(number = alt, size = 32.dp, variant = BallVariant.DEFAULT)
@@ -383,21 +413,24 @@ private fun AutoNapProposalsContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF3B82F6))
+                        .background(Color(0xFF2563EB))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "NAP 2 (N2)",
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.sp,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Paires les plus fréquentes (Historique)",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -418,21 +451,24 @@ private fun AutoNapProposalsContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF10B981))
+                        .background(Color(0xFF059669))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "NAP 3 (N3)",
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.sp,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Trios les plus fréquents (Historique)",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -452,21 +488,24 @@ private fun AutoNapProposalsContent(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = "PERM 5 (Synthèse 5 numéros)",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp
+                            fontSize = 13.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Descriptif",
+                            text = "Indice descriptif",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
 
@@ -498,6 +537,7 @@ private fun AutoNapProposalsContent(
                 onClick = onSaveForTracking,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("save_auto_nap_button"),
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -506,7 +546,9 @@ private fun AutoNapProposalsContent(
                 Text(
                     text = "Archiver cette synthèse pour suivi comparatif",
                     fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
@@ -527,6 +569,7 @@ private fun UserProposedNumbersContent(
     onRequestAiAnalysis: () -> Unit,
     onSaveForTracking: () -> Unit
 ) {
+    val colors = lotoSemanticColors()
     var inputText by remember { mutableStateOf("") }
 
     LazyColumn(
@@ -548,7 +591,9 @@ private fun UserProposedNumbersContent(
                     Text(
                         text = "Inspectez vos propres chiffres (0 à 90)",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+                        fontSize = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -563,8 +608,8 @@ private fun UserProposedNumbersContent(
                     OutlinedTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
-                        label = { Text("Ex : 17, 45, 82 ou un chiffre à la fois") },
-                        placeholder = { Text("0 à 90 (max 5 chiffres)") },
+                        label = { Text("Ex : 17, 45, 82", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { Text("0 à 90 (max 5 chiffres)", maxLines = 1) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -584,9 +629,10 @@ private fun UserProposedNumbersContent(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
                             onClick = {
@@ -595,13 +641,19 @@ private fun UserProposedNumbersContent(
                                 }
                             },
                             modifier = Modifier
-                                .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("analyze_user_numbers_button"),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(AppIcons.Analytics, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Analyser", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(
+                                text = "Analyser",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         if (selectedNumbers.isNotEmpty()) {
@@ -610,12 +662,19 @@ private fun UserProposedNumbersContent(
                                     inputText = ""
                                     onClearNumbers()
                                 },
-                                modifier = Modifier.testTag("clear_user_numbers_button"),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("clear_user_numbers_button"),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Icon(AppIcons.DeleteSweep, contentDescription = "Effacer", modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Effacer", fontSize = 12.sp)
+                                Text(
+                                    text = "Effacer",
+                                    fontSize = 12.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -637,10 +696,11 @@ private fun UserProposedNumbersContent(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
+                                        .heightIn(min = 48.dp)
                                         .clip(RoundedCornerShape(24.dp))
                                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
                                         .clickable { onRemoveNumber(num) }
-                                        .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+                                        .padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
                                         .testTag("user_selected_ball_$num")
                                 ) {
                                     LotoBall(number = num, size = 34.dp, variant = BallVariant.GOLD)
@@ -682,7 +742,9 @@ private fun UserProposedNumbersContent(
                         Text(
                             text = "Explorez l'historique de vos numéros",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -700,67 +762,79 @@ private fun UserProposedNumbersContent(
                         .fillMaxWidth()
                         .testTag("user_analysis_verdict_card"),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
+                    colors = CardDefaults.cardColors(containerColor = colors.infoContainer),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = analysis.gameTypeLabel,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 14.sp,
-                                color = Color(0xFF1D4ED8)
+                                color = colors.infoAccent,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFDBEAFE))
+                                    .background(colors.infoSubContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
                                     text = analysis.feasibilityLevel,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.5.sp,
-                                    color = Color(0xFF1E3A8A)
+                                    color = colors.infoTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            maxItemsInEachRow = 2
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White)
+                                    .background(colors.innerCardSurface)
                                     .padding(10.dp)
                             ) {
                                 Column {
                                     Text(
                                         text = "Ratio combinatoire théorique",
                                         fontSize = 11.sp,
-                                        color = Color(0xFF475569)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = analysis.exactHitOddsText,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 13.sp,
-                                        color = Color(0xFF0F172A)
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     if (analysis.numbers.size >= 2) {
                                         Text(
                                             text = "Au moins 1 chiffre (théorique) : ${"%.1f".format(analysis.atLeastOneHitProbabilityPercent)} %",
                                             fontSize = 10.5.sp,
-                                            color = Color(0xFF2563EB),
-                                            fontWeight = FontWeight.SemiBold
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -768,27 +842,31 @@ private fun UserProposedNumbersContent(
 
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White)
+                                    .background(colors.innerCardSurface)
                                     .padding(10.dp)
                             ) {
                                 Column {
                                     Text(
-                                        text = "Indice passé observé",
+                                        text = "Indice descriptif passé",
                                         fontSize = 11.sp,
-                                        color = Color(0xFF475569)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "${analysis.statisticalScorePercent} %",
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 17.sp,
-                                        color = Color(0xFF059669)
+                                        color = colors.successAccent,
+                                        maxLines = 1
                                     )
                                     Text(
                                         text = "Sur ${analysis.totalDrawsAnalyzed} tirages",
                                         fontSize = 10.5.sp,
-                                        color = Color(0xFF475569)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -800,7 +878,7 @@ private fun UserProposedNumbersContent(
                             text = analysis.verdictExplanation,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
-                            color = Color(0xFF1E293B)
+                            color = colors.infoTitle
                         )
                     }
                 }
@@ -817,14 +895,16 @@ private fun UserProposedNumbersContent(
                             Text(
                                 text = "Vérification dans l'historique",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "• Tous ensemble (${analysis.numbers.size}/${analysis.numbers.size}) : ${analysis.exactGroupHistoricalHits} fois",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (analysis.exactGroupHistoricalHits > 0) Color(0xFF047857) else MaterialTheme.colorScheme.onSurface
+                                color = if (analysis.exactGroupHistoricalHits > 0) colors.successAccent else MaterialTheme.colorScheme.onSurface
                             )
                             if (analysis.exactGroupHitDates.isNotEmpty()) {
                                 Text(
@@ -875,7 +955,9 @@ private fun UserProposedNumbersContent(
                         Text(
                             text = "Historique de chaque numéro",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
 
                         analysis.numberDetails.forEach { detail ->
@@ -895,7 +977,9 @@ private fun UserProposedNumbersContent(
                                         Text(
                                             text = "N° ${detail.formattedNumber} • ${detail.trendLabel}",
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 12.5.sp
+                                            fontSize = 12.5.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "${detail.totalCount} sorties (${detail.frequencyPercent} %) • ${detail.recentCount} récent(s)",
@@ -925,14 +1009,14 @@ private fun UserProposedNumbersContent(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB))
+                    colors = CardDefaults.cardColors(containerColor = colors.warningContainer)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 AppIcons.Lightbulb,
                                 contentDescription = null,
-                                tint = Color(0xFFD97706),
+                                tint = colors.warningIcon,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -940,7 +1024,9 @@ private fun UserProposedNumbersContent(
                                 text = "Notes descriptives",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp,
-                                color = Color(0xFF92400E)
+                                color = colors.warningTitle,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
@@ -949,7 +1035,7 @@ private fun UserProposedNumbersContent(
                                 text = "• $tip",
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
-                                color = Color(0xFF78350F),
+                                color = colors.warningBody,
                                 modifier = Modifier.padding(vertical = 2.dp)
                             )
                         }
@@ -964,20 +1050,28 @@ private fun UserProposedNumbersContent(
                         enabled = !isAnalyzingWithAi,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("ai_analyze_user_numbers_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         if (isAnalyzingWithAi) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Lecture IA en cours...", fontSize = 13.sp)
+                            Text(
+                                text = "Lecture IA en cours...",
+                                fontSize = 13.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         } else {
                             Icon(AppIcons.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                "Synthèse descriptive par IA sur ces chiffres",
+                                text = "Synthèse descriptive par IA sur ces chiffres",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp
+                                fontSize = 12.5.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1003,7 +1097,9 @@ private fun UserProposedNumbersContent(
                                         text = "Synthèse de l'Analyste IA",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -1020,6 +1116,7 @@ private fun UserProposedNumbersContent(
                         onClick = onSaveForTracking,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("save_user_numbers_tracking_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -1028,7 +1125,9 @@ private fun UserProposedNumbersContent(
                         Text(
                             text = "Archiver ces chiffres pour suivi comparatif",
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -1057,31 +1156,34 @@ private fun NapPairCard(pair: NapItem) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 pair.numbers.forEachIndexed { idx, num ->
-                    LotoBall(number = num, size = 42.dp, variant = BallVariant.DEFAULT)
+                    LotoBall(number = num, size = 40.dp, variant = BallVariant.DEFAULT)
                     if (idx < pair.numbers.size - 1) {
                         Text(
                             text = "+",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            modifier = Modifier.padding(horizontal = 6.dp),
+                            fontSize = 15.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Column {
                     Text(
                         text = pair.title,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = pair.description,
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1123,31 +1225,34 @@ private fun NapTrioCard(trio: NapItem) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 trio.numbers.forEachIndexed { idx, num ->
-                    LotoBall(number = num, size = 38.dp, variant = BallVariant.DEFAULT)
+                    LotoBall(number = num, size = 36.dp, variant = BallVariant.DEFAULT)
                     if (idx < trio.numbers.size - 1) {
                         Text(
                             text = "+",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 3.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Column {
                     Text(
                         text = trio.title,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp
+                        fontSize = 12.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = trio.description,
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1168,5 +1273,25 @@ private fun NapTrioCard(trio: NapItem) {
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f, name = "NAP 320dp 1.5x")
+@Preview(showBackground = true, widthDp = 360, name = "NAP 360dp")
+@Preview(showBackground = true, widthDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "NAP 411dp Sombre")
+@Composable
+private fun NapScreenPreview() {
+    MyApplicationTheme {
+        NapScreen(
+            napPackage = DailyNapPackage(
+                targetDate = "2026-11-30",
+                mainBankerNap1 = NapItem("NAP 1", "N1", listOf(17), 65, "Fréquence observée élevée", ""),
+                alternativeNap1 = listOf(45, 82),
+                topNap2Pairs = listOf(NapItem("Paire 1", "N2", listOf(17, 45), 58, "Sortie 14 fois ensemble", "")),
+                topNap3Trios = listOf(NapItem("Trio 1", "N3", listOf(17, 45, 82), 45, "Sorti 4 fois ensemble", "")),
+                perm5 = NapItem("PERM 5", "PERM5", listOf(5, 17, 45, 68, 82), 60, "Sélection descriptive", "")
+            ),
+            onSaveForTracking = {}
+        )
     }
 }

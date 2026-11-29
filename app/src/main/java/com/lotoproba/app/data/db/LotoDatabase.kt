@@ -19,7 +19,7 @@ import com.lotoproba.app.data.model.ProposedCombination
         AiEvaluationRecord::class
     ],
     version = 3,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class LotoDatabase : RoomDatabase() {
 
@@ -60,20 +60,44 @@ abstract class LotoDatabase : RoomDatabase() {
 
         val MIGRATION_2_3: Migration = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Dédoublonnage : conserver une seule entrée par couple (sourceId, dateString)
+                // Reconstruction de table sans suppression globale :
+                // conserve uniquement la ligne avec le plus petit id (MIN(id)) en cas de doublon (sourceId, dateString)
+                // et préserve toutes les autres lignes intactes.
                 db.execSQL(
                     """
-                    DELETE FROM loto_draws
-                    WHERE id NOT IN (
-                        SELECT MAX(id)
-                        FROM loto_draws
-                        GROUP BY sourceId, dateString
+                    CREATE TABLE IF NOT EXISTS `loto_draws_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `sourceId` TEXT NOT NULL,
+                        `dateString` TEXT NOT NULL,
+                        `drawName` TEXT NOT NULL,
+                        `n1` INTEGER NOT NULL,
+                        `n2` INTEGER NOT NULL,
+                        `n3` INTEGER NOT NULL,
+                        `n4` INTEGER NOT NULL,
+                        `n5` INTEGER NOT NULL,
+                        `timestamp` INTEGER NOT NULL
                     )
                     """.trimIndent()
                 )
-                db.execSQL("DROP INDEX IF EXISTS `index_loto_draws_sourceId_dateString_drawName`")
+                db.execSQL(
+                    """
+                    INSERT INTO `loto_draws_new` (`id`, `sourceId`, `dateString`, `drawName`, `n1`, `n2`, `n3`, `n4`, `n5`, `timestamp`)
+                    SELECT d.`id`, d.`sourceId`, d.`dateString`, d.`drawName`, d.`n1`, d.`n2`, d.`n3`, d.`n4`, d.`n5`, d.`timestamp`
+                    FROM `loto_draws` d
+                    INNER JOIN (
+                        SELECT MIN(`id`) AS min_id
+                        FROM `loto_draws`
+                        GROUP BY `sourceId`, `dateString`
+                    ) keep ON d.`id` = keep.`min_id`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `loto_draws`")
+                db.execSQL("ALTER TABLE `loto_draws_new` RENAME TO `loto_draws`")
                 db.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_loto_draws_sourceId_dateString` ON `loto_draws` (`sourceId`, `dateString`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_loto_draws_dateString` ON `loto_draws` (`dateString`)"
                 )
             }
         }

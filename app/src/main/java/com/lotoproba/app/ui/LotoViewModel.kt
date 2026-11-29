@@ -12,7 +12,10 @@ import com.lotoproba.app.data.model.LotoSource
 import com.lotoproba.app.data.model.ProposedCombination
 import com.lotoproba.app.data.network.DataImporterExporter
 import com.lotoproba.app.data.network.ImportReport
+import com.lotoproba.app.data.network.SourceTestResult
 import com.lotoproba.app.data.repository.LotoRepository
+import com.lotoproba.app.data.sync.DailySyncScheduler
+import com.lotoproba.app.data.sync.SyncPreferences
 import com.lotoproba.app.stats.ChiSquareResult
 import com.lotoproba.app.stats.DailyNapPackage
 import com.lotoproba.app.stats.GapAndColdAnalysis
@@ -41,6 +44,12 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
+sealed interface SourceTestUiState {
+    data object Idle : SourceTestUiState
+    data object Testing : SourceTestUiState
+    data class Completed(val result: SourceTestResult) : SourceTestUiState
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class LotoViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -48,6 +57,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         lotoDao = LotoDatabase.getDatabase(application).lotoDao(),
         appContext = application
     )
+    private val syncPreferences = SyncPreferences(application)
     val apiKeyManager = ApiKeyManager(application)
     private val aiService = GeminiLotoService(apiKeyManager)
 
@@ -55,8 +65,18 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
     val sources: StateFlow<List<LotoSource>> = repository.allSources
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _selectedSourceId = MutableStateFlow("niger_loto")
+    private val _selectedSourceId = MutableStateFlow(syncPreferences.getActiveSourceId())
     val selectedSourceId: StateFlow<String> = _selectedSourceId.asStateFlow()
+
+    // Synchronisation quotidienne automatique
+    private val _dailySyncEnabled = MutableStateFlow(syncPreferences.isDailySyncEnabled())
+    val dailySyncEnabled: StateFlow<Boolean> = _dailySyncEnabled.asStateFlow()
+
+    private val _syncNotificationsEnabled = MutableStateFlow(syncPreferences.isSyncNotificationsEnabled())
+    val syncNotificationsEnabled: StateFlow<Boolean> = _syncNotificationsEnabled.asStateFlow()
+
+    private val _lastSyncText = MutableStateFlow(syncPreferences.getSnapshot().formatLastSyncDisplay())
+    val lastSyncText: StateFlow<String> = _lastSyncText.asStateFlow()
 
     // Tirages de la source sélectionnée
     val draws: StateFlow<List<LotoDraw>> = _selectedSourceId.flatMapLatest { sourceId ->
@@ -102,9 +122,12 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
     val importReport = MutableStateFlow<ImportReport?>(null)
     val showFirstLaunchDialog = MutableStateFlow(false)
     val showManualImportDialog = MutableStateFlow(false)
-    val showAddSourceDialog = MutableStateFlow(false)
     val showAddDrawDialog = MutableStateFlow(false)
+    val showAddSourceDialog = MutableStateFlow(false)
     val editingSource = MutableStateFlow<LotoSource?>(null)
+
+    private val _sourceTestState = MutableStateFlow<SourceTestUiState>(SourceTestUiState.Idle)
+    val sourceTestState: StateFlow<SourceTestUiState> = _sourceTestState.asStateFlow()
 
     // États de l'Intelligence Artificielle (IA)
     private val _customApiKey = MutableStateFlow(apiKeyManager.getCustomApiKey())
@@ -118,7 +141,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             repository.getAiEvaluationsFlow(sourceId)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val latestAiPrediction: StateFlow<AiEvaluationRecord?> = aiEvaluations.map { list ->
+    val latestAiSummary: StateFlow<AiEvaluationRecord?> = aiEvaluations.map { list ->
         list.firstOrNull()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -197,6 +220,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
     val chiSquareResult: StateFlow<ChiSquareResult> = _chiSquareResult.asStateFlow()
 
     init {
+        DailySyncScheduler.ensureScheduled(application)
         viewModelScope.launch {
             repository.initializeIfEmpty(application)
         }
@@ -263,13 +287,36 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         )
     )
 
+    fun refreshSyncBanner() {
+        _lastSyncText.value = syncPreferences.getSnapshot().formatLastSyncDisplay()
+    }
+
+    fun setDailySyncEnabled(enabled: Boolean) {
+        DailySyncScheduler.setDailySyncEnabled(getApplication(), enabled)
+        _dailySyncEnabled.value = enabled
+        snackbarMessage.value = if (enabled) {
+            "Synchronisation quotidienne automatique activée (toutes les 24 h)."
+        } else {
+            "Synchronisation quotidienne automatique désactivée."
+        }
+    }
+
+    fun setSyncNotificationsEnabled(enabled: Boolean) {
+        syncPreferences.setSyncNotificationsEnabled(enabled)
+        _syncNotificationsEnabled.value = enabled
+        snackbarMessage.value = if (enabled) {
+            "Notifications discrètes de synchronisation activées."
+        } else {
+            "Notifications de synchronisation désactivées."
+        }
+    }
+
     fun saveTodayNapPropositions() {
         val napPkg = dailyNapPackage.value
         val targetDate = napPkg.targetDate
 
         val entities = mutableListOf<ProposedCombination>()
 
-        // 1. NAP 1
         entities.add(
             ProposedCombination(
                 sourceId = _selectedSourceId.value,
@@ -282,7 +329,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
 
-        // 2. NAP 2 (Top 3 paires)
         napPkg.topNap2Pairs.forEachIndexed { idx, pair ->
             entities.add(
                 ProposedCombination(
@@ -297,7 +343,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // 3. NAP 3 (Top 2 trios)
         napPkg.topNap3Trios.forEachIndexed { idx, trio ->
             entities.add(
                 ProposedCombination(
@@ -312,7 +357,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // 4. PERM 5
         entities.add(
             ProposedCombination(
                 sourceId = _selectedSourceId.value,
@@ -333,23 +377,15 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectSource(sourceId: String) {
         _selectedSourceId.value = sourceId
+        syncPreferences.setActiveSourceId(sourceId)
     }
 
-    /**
-     * Traite une liste de tirages stockés pour calculer la fréquence observée
-     * de chaque numéro de 01 à 90.
-     * Retourne une Map ordonnée de "01" à "90" -> nombre d'apparitions.
-     */
     fun processStoredDrawsFrequency(storedDraws: List<LotoDraw>): Map<String, Int> {
         val frequencies = LotoStatsCalculator.calculateNumberFrequencies01To90(storedDraws)
         _numberFrequencies01To90.value = frequencies
         return frequencies.associate { it.formattedNumber to it.count }
     }
 
-    /**
-     * Charge les tirages stockés en base Room pour la source sélectionnée
-     * et calcule la fréquence observée de chaque numéro de 01 à 90.
-     */
     fun calculateNumberFrequencies01To90(sourceId: String = _selectedSourceId.value) {
         viewModelScope.launch {
             val storedDraws = repository.getStoredDraws(sourceId)
@@ -358,10 +394,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Analyse une liste donnée de tirages historiques pour identifier les paires
-     * et trios de numéros les plus fréquemment tirés ensemble.
-     */
     fun processHistoricalDrawsForPairsAndTrios(
         historicalDraws: List<LotoDraw>,
         limit: Int = _pairTrioLimit.value
@@ -377,10 +409,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         return analysis
     }
 
-    /**
-     * Charge l'historique stocké dans Room pour la source sélectionnée et identifie
-     * les paires et trios les plus fréquemment tirés ensemble.
-     */
     fun analyzePairsAndTriosFromHistory(
         sourceId: String = _selectedSourceId.value,
         limit: Int = _pairTrioLimit.value
@@ -397,9 +425,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Met à jour le nombre de résultats affichés (Top N) et relance l'analyse des paires et trios.
-     */
     fun updatePairTrioLimit(limit: Int) {
         val safeLimit = limit.coerceIn(1, 50)
         _pairTrioLimit.value = safeLimit
@@ -415,10 +440,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Calcule le nombre de tirages écoulés depuis la dernière apparition de chaque numéro (retards)
-     * et identifie les numéros les moins sortis récemment à partir d'une liste de tirages.
-     */
     fun processHistoricalDrawsForGapsAndCold(
         historicalDraws: List<LotoDraw>,
         recentWindowSize: Int = _recentWindowSize.value,
@@ -437,10 +458,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         return analysis
     }
 
-    /**
-     * Charge les tirages stockés dans Room pour la source sélectionnée afin de calculer
-     * les retards de chaque numéro et les numéros les moins sortis récemment.
-     */
     fun calculateGapsAndLeastRecentFromHistory(
         sourceId: String = _selectedSourceId.value,
         recentWindowSize: Int = _recentWindowSize.value,
@@ -460,9 +477,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Met à jour la fenêtre d'analyse récente (nombre de derniers tirages) et recalcule les retards.
-     */
     fun updateRecentWindowSize(windowSize: Int) {
         val safeWindow = windowSize.coerceIn(5, 180)
         _recentWindowSize.value = safeWindow
@@ -478,20 +492,12 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Exécute le test d'équité du Chi-carré sur une liste de tirages pour comparer
-     * la distribution observée des numéros (0 à 90) avec la distribution théorique uniforme.
-     */
     fun runChiSquareEquityTest(historicalDraws: List<LotoDraw>): ChiSquareResult {
         val result = LotoStatsCalculator.calculateChiSquareTest(historicalDraws)
         _chiSquareResult.value = result
         return result
     }
 
-    /**
-     * Charge l'historique des tirages stockés dans Room pour la source active et exécute
-     * le test d'équité du Chi-carré par rapport à une distribution uniforme.
-     */
     fun runChiSquareEquityTestFromHistory(sourceId: String = _selectedSourceId.value) {
         viewModelScope.launch {
             val storedDraws = repository.getStoredDraws(sourceId)
@@ -499,10 +505,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Compare une distribution observée fournie (numéro 0..90 -> nombre d'apparitions)
-     * avec la distribution théorique uniforme via le test du Chi-carré.
-     */
     fun runChiSquareEquityTestOnFrequencies(observedCountsByNumber: Map<Int, Int>): ChiSquareResult {
         val countsArray = IntArray(LotoStatsCalculator.TOTAL_NUMBERS) { number ->
             observedCountsByNumber[number]?.coerceAtLeast(0) ?: 0
@@ -522,8 +524,29 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         selectedNumberForCurve.value = number.coerceIn(0, 90)
     }
 
+    fun testSourceConnection(url: String, parserPreset: String) {
+        if (url.isBlank()) {
+            _sourceTestState.value = SourceTestUiState.Completed(
+                SourceTestResult(
+                    isSuccess = false,
+                    message = "Veuillez saisir une URL avant de lancer le test."
+                )
+            )
+            return
+        }
+        viewModelScope.launch {
+            _sourceTestState.value = SourceTestUiState.Testing
+            val testResult = repository.testSource(url.trim(), parserPreset, getApplication())
+            _sourceTestState.value = SourceTestUiState.Completed(testResult)
+        }
+    }
+
+    fun clearSourceTestState() {
+        _sourceTestState.value = SourceTestUiState.Idle
+    }
+
     /**
-     * Actualise les tirages depuis la source sélectionnée (CSV embarqué ou page web avec timeout 15 s).
+     * Actualise les tirages depuis la source sélectionnée (CSV embarqué ou page web avec timeout 15 s + retries).
      */
     fun refreshCurrentSourceWeb() {
         val currentSource = sources.value.find { it.id == _selectedSourceId.value }
@@ -538,18 +561,23 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             isRefreshing.value = false
             result.onSuccess { report ->
                 importReport.value = report
+                val statusLabel = "${report.validCount} tirage(s) analysé(s)"
+                syncPreferences.recordSyncResult(System.currentTimeMillis(), statusLabel)
+                refreshSyncBanner()
                 snackbarMessage.value =
                     "Mise à jour terminée : ${report.validCount} tirage(s) analysé(s) (${report.duplicateCount} doublon(s) ignoré(s))."
             }.onFailure { ex ->
+                syncPreferences.recordSyncResult(
+                    System.currentTimeMillis(),
+                    "Échec (${ex.message?.take(45) ?: "hors ligne"})"
+                )
+                refreshSyncBanner()
                 snackbarMessage.value =
                     "${ex.message ?: "Erreur lors du chargement."} Les données locales restent disponibles."
             }
         }
     }
 
-    /**
-     * Importation manuelle de texte ou CSV avec dédoublonnage automatique par date.
-     */
     fun importManualText(text: String) {
         if (text.isBlank()) return
         viewModelScope.launch {
@@ -562,9 +590,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Ajout d'un tirage manuel unitaire avec validation stricte et refus des doublons de date.
-     */
     fun addSingleDraw(
         dateString: String,
         n1: Int,
@@ -607,9 +632,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Archive les 5 combinaisons pondérées pour le suivi rétrospectif.
-     */
     fun saveTodayPropositions() {
         val currentCombos = generatedCombinations.value
         if (currentCombos.isEmpty()) {
@@ -643,9 +665,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Ajout ou modification d'une source (pays / lien URL ou fichier local).
-     */
     fun saveSource(name: String, country: String, url: String, parserPreset: String) {
         val trimmedUrl = url.trim()
         if (trimmedUrl.isBlank() || name.isBlank()) {
@@ -669,9 +688,10 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             repository.insertOrUpdateSource(sourceToSave)
-            _selectedSourceId.value = sourceToSave.id
+            selectSource(sourceToSave.id)
             editingSource.value = null
             showAddSourceDialog.value = false
+            clearSourceTestState()
             snackbarMessage.value = "Source '${sourceToSave.name}' enregistrée."
         }
     }
@@ -681,7 +701,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteSource(source)
             val remaining = sources.value.filter { it.id != source.id }
             if (remaining.isNotEmpty()) {
-                _selectedSourceId.value = remaining[0].id
+                selectSource(remaining[0].id)
             }
             snackbarMessage.value = "Source '${source.name}' supprimée."
         }
@@ -697,6 +717,8 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             isRefreshing.value = true
             repository.resetWithSampleData(_selectedSourceId.value, getApplication())
             isRefreshing.value = false
+            syncPreferences.recordSyncResult(System.currentTimeMillis(), "CSV local rechargé")
+            refreshSyncBanner()
             snackbarMessage.value = "Données locales rechargées depuis le CSV intégré (assets/niger_2years.csv)."
         }
     }
@@ -715,7 +737,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         apiKeyManager.setCustomApiKey(key)
         _customApiKey.value = apiKeyManager.getCustomApiKey()
         isApiKeyConfigured.value = apiKeyManager.isKeyConfigured()
-        snackbarMessage.value = "Clé API enregistrée avec succès."
+        snackbarMessage.value = "Clé API enregistrée de manière chiffrée."
     }
 
     fun clearCustomApiKey() {
@@ -725,22 +747,23 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         snackbarMessage.value = "Clé API personnalisée effacée."
     }
 
-    fun generateAiPrediction() {
+    fun generateAiSummary() {
         viewModelScope.launch {
             isAiGenerating.value = true
             try {
                 val currentSource = sources.value.find { it.id == _selectedSourceId.value }
                 val sourceName = currentSource?.name ?: "Niger Loto (CSV intégré)"
-                val result = aiService.generatePrediction(
+                val result = aiService.generateDescriptiveSummary(
                     recentDraws = draws.value,
                     numberStats = numberStats.value,
                     topPairs = topPairs.value,
                     sourceId = _selectedSourceId.value,
                     sourceName = sourceName
                 )
-                result.onSuccess { record ->
-                    repository.saveAiEvaluation(record)
-                    snackbarMessage.value = "Synthèse IA enregistrée pour le ${record.targetDate}."
+                result.onSuccess { outcome ->
+                    repository.saveAiEvaluation(outcome.record)
+                    snackbarMessage.value = outcome.statusNotice
+                        ?: "Synthèse descriptive enregistrée pour le ${outcome.record.targetDate}."
                 }.onFailure { err ->
                     snackbarMessage.value = "Erreur IA : ${err.localizedMessage}"
                 }
@@ -766,14 +789,13 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isAiEvaluating.value = true
             try {
-                val result = aiService.evaluateDrawAgainstPrediction(
+                val result = aiService.evaluateDrawRetrospectively(
                     latestDraw = latestDraw,
-                    prediction = targetSummary,
-                    recentDraws = draws.value
+                    archivedSummary = targetSummary
                 )
-                result.onSuccess { evaluatedRecord ->
-                    repository.saveAiEvaluation(evaluatedRecord)
-                    snackbarMessage.value = "Comparaison rétrospective terminée."
+                result.onSuccess { outcome ->
+                    repository.saveAiEvaluation(outcome.record)
+                    snackbarMessage.value = outcome.statusNotice ?: "Comparaison rétrospective terminée."
                 }.onFailure { err ->
                     snackbarMessage.value = "Erreur pendant la comparaison : ${err.localizedMessage}"
                 }
@@ -792,10 +814,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Analyse des chiffres saisis par l'utilisateur ---
 
-    /**
-     * Analyse une sélection de 1 à 5 numéros fournie par l'utilisateur à partir
-     * des tirages fournis (ou des tirages actuellement chargés).
-     */
     fun analyzeUserProposedNumbers(
         numbers: List<Int>,
         historicalDraws: List<LotoDraw> = draws.value
@@ -812,9 +830,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         return analysis
     }
 
-    /**
-     * Charge les tirages stockés dans Room pour la source active et analyse la sélection utilisateur.
-     */
     fun analyzeUserProposedNumbersFromHistory(
         numbers: List<Int>,
         sourceId: String = _selectedSourceId.value
@@ -832,9 +847,6 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Analyse une saisie texte libre (ex: "12, 27, 45" ou "12 27 45") contenant 1 à 5 numéros.
-     */
     fun submitUserNumbersInput(rawInput: String): Boolean {
         val tokens = rawInput.trim()
             .split(Regex("[,;\\s\\-/]+"))
@@ -919,8 +931,9 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
                     recentDraws = draws.value,
                     sourceName = sourceName
                 )
-                result.onSuccess { report ->
-                    _userNumbersAiReport.value = report
+                result.onSuccess { outcome ->
+                    _userNumbersAiReport.value = outcome.reportText
+                    outcome.statusNotice?.let { snackbarMessage.value = it }
                 }.onFailure { err ->
                     snackbarMessage.value = "Erreur IA : ${err.localizedMessage}"
                 }

@@ -1169,4 +1169,85 @@ object AppIcons {
             }
         }
     }
+
+    val MoreHoriz: ImageVector by lazy {
+        materialIcon(name = "App.MoreHoriz") {
+            materialPath {
+                moveTo(6.0f, 10.0f)
+                curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+                reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
+                reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
+                reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
+                close()
+                moveTo(18.0f, 10.0f)
+                curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+                reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
+                reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
+                reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
+                close()
+                moveTo(12.0f, 10.0f)
+                curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+                reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
+                reflectiveCurveToRelative(2.0f, -0.9f, 2.0f, -2.0f)
+                reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
+                close()
+            }
+        }
+    }
+
+    val CloudSync: ImageVector by lazy {
+        materialIcon(name = "App.CloudSync") {
+            materialPath {
+                moveTo(19.35f, 10.04f)
+                curveTo(18.67f, 6.59f, 15.64f, 4.0f, 12.0f, 4.0f)
+                curveTo(9.11f, 4.0f, 6.6f, 5.64f, 5.35f, 8.04f)
+                curveTo(2.34f, 8.36f, 0.0f, 10.91f, 0.0f, 14.0f)
+                curveToRelative(0.0f, 3.31f, 2.69f, 6.0f, 6.0f, 6.0f)
+                horizontalLineToRelative(13.0f)
+                curveToRelative(2.76f, 0.0f, 5.0f, -2.24f, 5.0f, -5.0f)
+                curveToRelative(0.0f, -2.64f, -2.05f, -4.78f, -4.65f, -4.96f)
+                close()
+                moveTo(12.0f, 18.0f)
+                curveToRelative(-2.21f, 0.0f, -4.0f, -1.79f, -4.0f, -4.0f)
+                horizontalLineToRelative(1.5f)
+                curveToRelative(0.0f, 1.38f, 1.12f, 2.5f, 2.5f, 2.5f)
+                reflectiveCurveToRelative(2.5f, -1.12f, 2.5f, -2.5f)
+                reflectiveCurveToRelative(-1.12f, -2.5f, -2.5f, -2.5f)
+                verticalLineTo(13.0f)
+                lineToRelative(-2.25f, -2.25f)
+                lineTo(12.0f, 8.5f)
+                verticalLineTo(10.0f)
+                curveToRelative(2.21f, 0.0f, 4.0f, 1.79f, 4.0f, 4.0f)
+                reflectiveCurveToRelative(-1.79f, 4.0f, -4.0f, 4.0f)
+                close()
+            }
+        }
+    }
+
+    val Notifications: ImageVector by lazy {
+        materialIcon(name = "App.Notifications") {
+            materialPath {
+                moveTo(12.0f, 22.0f)
+                curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+                horizontalLineToRelative(-4.0f)
+                curveToRelative(0.0f, 1.1f, 0.89f, 2.0f, 2.0f, 2.0f)
+                close()
+                moveTo(18.0f, 16.0f)
+                verticalLineToRelative(-5.0f)
+                curveToRelative(0.0f, -3.07f, -1.64f, -5.64f, -4.5f, -6.32f)
+                verticalLineTo(4.0f)
+                curveToRelative(0.0f, -0.83f, -0.67f, -1.5f, -1.5f, -1.5f)
+                reflectiveCurveToRelative(-1.5f, 0.67f, -1.5f, 1.5f)
+                verticalLineToRelative(0.68f)
+                curveTo(7.63f, 5.36f, 6.0f, 7.92f, 6.0f, 11.0f)
+                verticalLineToRelative(5.0f)
+                lineToRelative(-2.0f, 2.0f)
+                verticalLineToRelative(1.0f)
+                horizontalLineToRelative(16.0f)
+                verticalLineToRelative(-1.0f)
+                lineToRelative(-2.0f, -2.0f)
+                close()
+            }
+        }
+    }
 }

@@ -2,23 +2,55 @@ package com.lotoproba.app.data.api
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import com.lotoproba.app.BuildConfig
 
 /**
- * Gestionnaire de la clé API personnelle pour l'analyste IA (Gemini) via OkHttp.
+ * Gestionnaire sécurisé de la clé API Gemini via EncryptedSharedPreferences + MasterKey.
  */
+@Suppress("DEPRECATION")
 class ApiKeyManager(context: Context) {
 
-    private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private var encryptedActive = false
+
+    private val prefs: SharedPreferences = createSecurePrefs()
 
     companion object {
-        private const val PREFS_NAME = "loto_proba_ai_prefs"
+        private const val TAG = "ApiKeyManager"
+        private const val PREFS_NAME = "loto_proba_ai_secure_prefs"
+        private const val FALLBACK_PREFS_NAME = "loto_proba_ai_prefs_fallback"
         private const val KEY_CUSTOM_API_KEY = "custom_gemini_api_key"
     }
 
+    private fun createSecurePrefs(): SharedPreferences {
+        return try {
+            val masterKey = MasterKey.Builder(appContext)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            val encrypted = EncryptedSharedPreferences.create(
+                appContext,
+                PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+            encryptedActive = true
+            encrypted
+        } catch (e: Throwable) {
+            // Uniquement en environnement sans AndroidKeyStore matériel/émulé (ex. tests JVM Robolectric)
+            Log.w(TAG, "AndroidKeyStore indisponible, bascule vers stockage privé local de test", e)
+            encryptedActive = false
+            appContext.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+        }
+    }
+
+    fun isEncryptedStorageActive(): Boolean = encryptedActive
+
     fun getEffectiveApiKey(): String {
-        val customKey = prefs.getString(KEY_CUSTOM_API_KEY, "")?.trim().orEmpty()
+        val customKey = getCustomApiKey()
         if (customKey.isNotEmpty()) {
             return customKey
         }
@@ -34,7 +66,8 @@ class ApiKeyManager(context: Context) {
     }
 
     fun setCustomApiKey(key: String) {
-        prefs.edit().putString(KEY_CUSTOM_API_KEY, key.trim()).apply()
+        val sanitized = key.trim().filter { !it.isISOControl() }
+        prefs.edit().putString(KEY_CUSTOM_API_KEY, sanitized).apply()
     }
 
     fun hasCustomApiKey(): Boolean {

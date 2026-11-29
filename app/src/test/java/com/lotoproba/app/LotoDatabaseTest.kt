@@ -131,4 +131,125 @@ class LotoDatabaseTest {
         assertNull(dao.getDrawByDate("niger_loto", "2026-11-27"))
         assertEquals(1, dao.countDrawsFlow("niger_loto").first())
     }
+
+    @Test
+    fun `migration 1 to 2 to 3 preserves distinct rows and keeps smallest id on duplicates`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_test_loto_db"
+        context.deleteDatabase(dbName)
+
+        val helperFactory = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory()
+        val callback = object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(1) {
+            override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `loto_draws` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `sourceId` TEXT NOT NULL,
+                        `dateString` TEXT NOT NULL,
+                        `drawName` TEXT NOT NULL,
+                        `n1` INTEGER NOT NULL,
+                        `n2` INTEGER NOT NULL,
+                        `n3` INTEGER NOT NULL,
+                        `n4` INTEGER NOT NULL,
+                        `n5` INTEGER NOT NULL,
+                        `timestamp` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `loto_sources` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `country` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `parserPreset` TEXT NOT NULL,
+                        `lastUpdateTimestamp` INTEGER,
+                        `lastUpdateStatus` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `proposed_combinations` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `sourceId` TEXT NOT NULL,
+                        `targetDateString` TEXT NOT NULL,
+                        `rank` INTEGER NOT NULL,
+                        `numbersCsv` TEXT NOT NULL,
+                        `scorePercent` REAL NOT NULL,
+                        `weightsSummary` TEXT NOT NULL,
+                        `createdTimestamp` INTEGER NOT NULL,
+                        `evaluated` INTEGER NOT NULL,
+                        `matchedCount` INTEGER NOT NULL,
+                        `matchedNumbersCsv` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            override fun onUpgrade(
+                db: androidx.sqlite.db.SupportSQLiteDatabase,
+                oldVersion: Int,
+                newVersion: Int
+            ) = Unit
+        }
+
+        val config = androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback)
+            .build()
+
+        val rawOpenHelper = helperFactory.create(config)
+        val rawDb = rawOpenHelper.writableDatabase
+        // Insérer 3 lignes : 2 avec le même (sourceId, dateString) + 1 date distincte
+        rawDb.execSQL(
+            "INSERT INTO loto_draws (id, sourceId, dateString, drawName, n1, n2, n3, n4, n5, timestamp) " +
+                "VALUES (10, 'niger_loto', '2026-11-01', 'Premier', 1, 2, 3, 4, 5, 1000)"
+        )
+        rawDb.execSQL(
+            "INSERT INTO loto_draws (id, sourceId, dateString, drawName, n1, n2, n3, n4, n5, timestamp) " +
+                "VALUES (25, 'niger_loto', '2026-11-01', 'DoublonPlusRecent', 6, 7, 8, 9, 10, 2000)"
+        )
+        rawDb.execSQL(
+            "INSERT INTO loto_draws (id, sourceId, dateString, drawName, n1, n2, n3, n4, n5, timestamp) " +
+                "VALUES (30, 'niger_loto', '2026-11-02', 'Distinct', 11, 22, 33, 44, 55, 3000)"
+        )
+
+        // Exécuter MIGRATION_1_2 puis MIGRATION_2_3
+        LotoDatabase.MIGRATION_1_2.migrate(rawDb)
+        LotoDatabase.MIGRATION_2_3.migrate(rawDb)
+
+        rawDb.query("SELECT id, dateString, drawName FROM loto_draws ORDER BY id ASC").use { cursor ->
+            assertEquals(2, cursor.count)
+            assertTrue(cursor.moveToFirst())
+            assertEquals(10L, cursor.getLong(0))
+            assertEquals("2026-11-01", cursor.getString(1))
+            assertEquals("Premier", cursor.getString(2))
+
+            assertTrue(cursor.moveToNext())
+            assertEquals(30L, cursor.getLong(0))
+            assertEquals("2026-11-02", cursor.getString(1))
+            assertEquals("Distinct", cursor.getString(2))
+        }
+        rawOpenHelper.close()
+
+        // Vérifier l'ouverture par Room à la version 3 sans fallback destructif
+        val migratedRoomDb = Room.databaseBuilder(context, LotoDatabase::class.java, dbName)
+            .addMigrations(LotoDatabase.MIGRATION_1_2, LotoDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            runBlocking {
+                val allDraws = migratedRoomDb.lotoDao().getDrawsBySource("niger_loto")
+                assertEquals(2, allDraws.size)
+                assertEquals(listOf("2026-11-02", "2026-11-01"), allDraws.map { it.dateString })
+            }
+        } finally {
+            migratedRoomDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
 }

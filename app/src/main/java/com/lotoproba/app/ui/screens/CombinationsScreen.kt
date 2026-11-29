@@ -1,5 +1,6 @@
 package com.lotoproba.app.ui.screens
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lotoproba.app.stats.GeneratedCombination
@@ -41,6 +45,7 @@ import com.lotoproba.app.ui.components.AppIcons
 import com.lotoproba.app.ui.components.BallVariant
 import com.lotoproba.app.ui.components.LotoBall
 import com.lotoproba.app.ui.components.ScientificDisclaimerCard
+import com.lotoproba.app.ui.theme.MyApplicationTheme
 
 @Composable
 fun CombinationsScreen(
@@ -79,7 +84,9 @@ fun CombinationsScreen(
                         Text(
                             text = "Pondérations descriptives des tirages passés",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
@@ -93,7 +100,9 @@ fun CombinationsScreen(
                     Text(
                         text = "Fréquence observée récente (30 derniers tirages) : ${localRecent.toInt()} %",
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Slider(
                         value = localRecent,
@@ -107,7 +116,9 @@ fun CombinationsScreen(
                     Text(
                         text = "Fréquence observée globale (Tout l'historique) : ${localGlobal.toInt()} %",
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Slider(
                         value = localGlobal,
@@ -121,7 +132,9 @@ fun CombinationsScreen(
                     Text(
                         text = "Écart actuel (Retard observé) : ${localGap.toInt()} %",
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Slider(
                         value = localGap,
@@ -138,12 +151,18 @@ fun CombinationsScreen(
         item(key = "save_combinations_button") {
             Button(
                 onClick = onSaveForTracking,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Icon(AppIcons.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Archiver ces 5 sélections pour suivi comparatif")
+                Text(
+                    text = "Archiver ces 5 sélections pour suivi comparatif",
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
@@ -166,43 +185,47 @@ private fun CombinationItemCard(combo: GeneratedCombination) {
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(
                             when (combo.rank) {
-                                1 -> Color(0xFFF59E0B)
-                                2 -> Color(0xFF3B82F6)
-                                3 -> Color(0xFF10B981)
-                                else -> Color(0xFF64748B)
+                                1 -> Color(0xFFD97706)
+                                2 -> Color(0xFF2563EB)
+                                3 -> Color(0xFF059669)
+                                else -> Color(0xFF475569)
                             }
                         )
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "${combo.rank}${if (combo.rank == 1) "ère" else "e"} sélection",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 1
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Indice passé : ${combo.scorePercent} %",
+                        text = "Indice descriptif : ${combo.scorePercent} %",
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        fontSize = 13.5.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "(Indicateur descriptif)",
+                        text = "(Indicateur historique)",
                         fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
             }
@@ -237,7 +260,7 @@ private fun CombinationItemCard(combo: GeneratedCombination) {
                         Icon(
                             AppIcons.Casino,
                             contentDescription = null,
-                            tint = Color(0xFF2563EB),
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -245,7 +268,9 @@ private fun CombinationItemCard(combo: GeneratedCombination) {
                             text = "Ratio combinatoire théorique (constant) :",
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
@@ -256,5 +281,25 @@ private fun CombinationItemCard(combo: GeneratedCombination) {
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f, name = "Combinations 320dp 1.5x")
+@Preview(showBackground = true, widthDp = 360, name = "Combinations 360dp")
+@Preview(showBackground = true, widthDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Combinations 411dp Sombre")
+@Composable
+private fun CombinationsScreenPreview() {
+    MyApplicationTheme {
+        CombinationsScreen(
+            combinations = listOf(
+                GeneratedCombination(1, listOf(5, 17, 42, 68, 89), 72.5, "40/30/30"),
+                GeneratedCombination(2, listOf(2, 19, 33, 57, 81), 64.0, "40/30/30")
+            ),
+            weightRecent = 40f,
+            weightGlobal = 30f,
+            weightGap = 30f,
+            onWeightsChanged = { _, _, _ -> },
+            onSaveForTracking = {}
+        )
     }
 }

@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,18 +29,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lotoproba.app.data.network.ImportReport
+import com.lotoproba.app.data.network.InvalidLineReport
 import com.lotoproba.app.ui.components.AppIcons
+import com.lotoproba.app.ui.theme.MyApplicationTheme
+import com.lotoproba.app.ui.theme.lotoSemanticColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImportReportDialog(
     report: ImportReport,
     onDismiss: () -> Unit
 ) {
+    val colors = lotoSemanticColors()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -46,34 +55,29 @@ fun ImportReportDialog(
                 Icon(
                     imageVector = if (report.validCount > 0) AppIcons.Verified else Icons.Default.Warning,
                     contentDescription = null,
-                    tint = if (report.validCount > 0) Color(0xFF10B981) else Color(0xFFEF4444)
+                    tint = if (report.validCount > 0) colors.successAccent else colors.hotAccent
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Rapport d'analyse et import", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Rapport d'analyse et import",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column {
-                        Text("Lignes traitées", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${report.totalProcessed}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    }
-                    Column {
-                        Text("Tirages valides", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${report.validCount}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF10B981))
-                    }
-                    Column {
-                        Text("Doublons ignorés", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${report.duplicateCount}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFFF59E0B))
-                    }
-                    Column {
-                        Text("Rejetées", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${report.invalidCount}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFFEF4444))
-                    }
+                    ReportStatItem("Lignes traitées", "${report.totalProcessed}", MaterialTheme.colorScheme.onSurface)
+                    ReportStatItem("Tirages valides", "${report.validCount}", colors.successAccent)
+                    ReportStatItem("Doublons ignorés", "${report.duplicateCount}", colors.warningIcon)
+                    ReportStatItem("Rejetées", "${report.invalidCount}", colors.hotAccent)
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -83,7 +87,9 @@ fun ImportReportDialog(
                         text = "Détail des lignes invalides ignorées (${report.invalidLines.size}) :",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFEF4444)
+                        color = colors.errorTitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -101,7 +107,7 @@ fun ImportReportDialog(
                                     .fillMaxWidth()
                                     .padding(vertical = 3.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = Color(0xFFFEF2F2)
+                                    containerColor = colors.errorContainer
                                 )
                             ) {
                                 Column(modifier = Modifier.padding(8.dp)) {
@@ -109,13 +115,16 @@ fun ImportReportDialog(
                                         text = "Ligne ${item.lineNumber} : ${item.reason}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF991B1B)
+                                        color = colors.errorTitle,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = item.rawText,
                                         fontSize = 10.sp,
-                                        color = Color(0xFFB91C1C),
-                                        maxLines = 2
+                                        color = colors.errorBody,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -126,12 +135,12 @@ fun ImportReportDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFD1FAE5))
+                            .background(colors.successContainer)
                             .padding(10.dp)
                     ) {
                         Text(
                             text = "Toutes les lignes analysées sont conformes aux règles (5 numéros distincts entre 0 et 90).",
-                            color = Color(0xFF065F46),
+                            color = colors.successText,
                             fontSize = 12.sp
                         )
                     }
@@ -139,9 +148,56 @@ fun ImportReportDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Compris")
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Compris", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     )
+}
+
+@Composable
+private fun ReportStatItem(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color
+) {
+    Column {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            color = valueColor,
+            maxLines = 1
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f, name = "ImportReport 320dp 1.5x")
+@Composable
+private fun ImportReportDialogPreview() {
+    MyApplicationTheme {
+        ImportReportDialog(
+            report = ImportReport(
+                totalProcessed = 12,
+                validCount = 10,
+                duplicateCount = 1,
+                invalidCount = 1,
+                invalidLines = listOf(
+                    InvalidLineReport(4, "2026-11-01 ; 99 ; 12", "Numéro hors limites (0..90)")
+                ),
+                parsedDraws = emptyList()
+            ),
+            onDismiss = {}
+        )
+    }
 }

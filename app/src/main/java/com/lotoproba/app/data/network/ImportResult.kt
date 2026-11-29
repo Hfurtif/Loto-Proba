@@ -16,3 +16,12 @@ data class ImportReport(
     val invalidLines: List<InvalidLineReport>,
     val parsedDraws: List<LotoDraw>
 )
+
+data class SourceTestResult(
+    val isSuccess: Boolean,
+    val previewDraws: List<LotoDraw> = emptyList(),
+    val validCount: Int = 0,
+    val duplicateCount: Int = 0,
+    val invalidCount: Int = 0,
+    val message: String = ""
+)

@@ -3,6 +3,7 @@ package com.lotoproba.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,10 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lotoproba.app.data.model.LotoDraw
@@ -61,6 +65,8 @@ import com.lotoproba.app.data.model.LotoSource
 import com.lotoproba.app.ui.components.AppIcons
 import com.lotoproba.app.ui.components.BallVariant
 import com.lotoproba.app.ui.components.LotoBall
+import com.lotoproba.app.ui.theme.MyApplicationTheme
+import com.lotoproba.app.ui.theme.lotoSemanticColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -69,6 +75,7 @@ fun DrawsScreen(
     selectedSourceId: String,
     draws: List<LotoDraw>,
     isRefreshing: Boolean,
+    lastSyncText: String,
     onSelectSource: (String) -> Unit,
     onRefreshWeb: () -> Unit,
     onOpenManualImport: () -> Unit,
@@ -80,6 +87,7 @@ fun DrawsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = lotoSemanticColors()
     val currentSource = sources.find { it.id == selectedSourceId }
 
     var filterNumberText by remember { mutableStateOf("") }
@@ -98,7 +106,6 @@ fun DrawsScreen(
     var isSearchSectionExpanded by remember { mutableStateOf(false) }
     val latestDraw = draws.firstOrNull()
 
-    // Une seule zone de défilement verticale (LazyColumn) pour fonctionner aussi bien en portrait qu'en paysage.
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -118,31 +125,35 @@ fun DrawsScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f, fill = false)
                             ) {
                                 Text(
                                     text = "DERNIER RÉSULTAT",
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "• ${currentSource?.country ?: "Niger"}",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
-                            IconButton(
+                            OutlinedButton(
                                 onClick = {
                                     val text =
                                         "${latestDraw.dateString} : ${latestDraw.getNumbersList().joinToString(" - ")}"
@@ -152,23 +163,36 @@ fun DrawsScreen(
                                     Toast.makeText(context, "Tirage copié.", Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("copy_latest_draw_button")
+                                    .heightIn(min = 48.dp)
+                                    .testTag("copy_latest_draw_button"),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Icon(
                                     AppIcons.ContentCopy,
-                                    contentDescription = "Copier le dernier tirage",
-                                    modifier = Modifier.size(18.dp),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
                                     tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Copier le dernier tirage",
+                                    fontSize = 11.5.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
                             text = latestDraw.dateString,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -194,6 +218,7 @@ fun DrawsScreen(
                             onClick = onRefreshWeb,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .testTag("refresh_draws_button"),
                             shape = RoundedCornerShape(10.dp),
                             enabled = !isRefreshing
@@ -205,7 +230,12 @@ fun DrawsScreen(
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Mise à jour en cours...", fontSize = 13.sp)
+                                Text(
+                                    text = "Mise à jour en cours...",
+                                    fontSize = 13.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             } else {
                                 Icon(
                                     Icons.Default.Refresh,
@@ -220,7 +250,9 @@ fun DrawsScreen(
                                         "Actualiser depuis la source"
                                     },
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -229,7 +261,7 @@ fun DrawsScreen(
             }
         }
 
-        // 2. Source active & accès rapide
+        // 2. Source active & dernière synchronisation
         item(key = "active_source_card") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -239,15 +271,16 @@ fun DrawsScreen(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(modifier = Modifier.weight(1f)) {
+                        Box(modifier = Modifier.weight(1f, fill = false)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { showSourceDropdown = true }
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
@@ -263,7 +296,9 @@ fun DrawsScreen(
                                 Text(
                                     text = currentSource?.name ?: "Choisir une source",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
+                                    fontSize = 14.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(" ▾", fontSize = 13.sp)
                             }
@@ -276,12 +311,18 @@ fun DrawsScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Column {
-                                                Text(source.name, fontWeight = FontWeight.SemiBold)
                                                 Text(
-                                                    "${source.country} • ${source.url}",
+                                                    text = source.name,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${source.country} • ${source.url}",
                                                     fontSize = 11.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         },
@@ -294,9 +335,11 @@ fun DrawsScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            "+ Ajouter une source web...",
+                                            text = "+ Ajouter une source web...",
                                             color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     },
                                     onClick = {
@@ -310,10 +353,16 @@ fun DrawsScreen(
                         if (currentSource != null) {
                             OutlinedButton(
                                 onClick = { onEditCurrentSource(currentSource) },
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Text("Configurer", fontSize = 11.sp)
+                                Text(
+                                    text = "Configurer",
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -329,7 +378,8 @@ fun DrawsScreen(
                         text = urlLabel,
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Spacer(modifier = Modifier.height(2.dp))
@@ -337,29 +387,50 @@ fun DrawsScreen(
                     val isHealthyStatus = currentSource?.lastUpdateStatus?.contains("succès", ignoreCase = true) == true ||
                         currentSource?.lastUpdateStatus?.contains("jour", ignoreCase = true) == true ||
                         currentSource?.lastUpdateStatus?.contains("intégrées", ignoreCase = true) == true ||
-                        currentSource?.lastUpdateStatus?.contains("chargé", ignoreCase = true) == true
+                        currentSource?.lastUpdateStatus?.contains("chargé", ignoreCase = true) == true ||
+                        currentSource?.lastUpdateStatus?.contains("importé", ignoreCase = true) == true
                     Text(
                         text = "Statut : ${currentSource?.lastUpdateStatus ?: "Synchronisé"}",
                         fontSize = 11.sp,
-                        color = if (isHealthyStatus) Color(0xFF10B981) else Color(0xFFF59E0B)
+                        color = if (isHealthyStatus) colors.successAccent else colors.warningIcon,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Text(
+                        text = lastSyncText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("draws_last_sync_text")
                     )
 
                     if (latestDraw == null) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = onRefreshWeb,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(8.dp),
                             enabled = !isRefreshing
                         ) {
-                            Text("Charger les tirages de cette source")
+                            Text(
+                                text = "Charger les tirages de cette source",
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
             }
         }
 
-        // 3. Section repliable : Outils rapides du tableau (inline, pas un tiroir latéral)
+        // 3. Outils rapides (FlowRow adaptatif — aucune hauteur fixe, maxLines = 2)
         item(key = "tools_section_card") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -372,6 +443,7 @@ fun DrawsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { isToolsSectionExpanded = !isToolsSectionExpanded }
                             .padding(horizontal = 6.dp, vertical = 8.dp)
@@ -379,7 +451,10 @@ fun DrawsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(
                                 AppIcons.Tune,
                                 contentDescription = null,
@@ -388,18 +463,23 @@ fun DrawsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Outils rapides de saisie & CSV",
+                                text = "Outils rapides",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp
+                                fontSize = 13.5.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = if (isToolsSectionExpanded) "Replier" else "Déplier",
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
@@ -411,82 +491,98 @@ fun DrawsScreen(
                     }
 
                     AnimatedVisibility(visible = isToolsSectionExpanded) {
-                        Column(
+                        FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            maxItemsInEachRow = 2
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            FilledTonalButton(
+                                onClick = onOpenManualImport,
+                                modifier = Modifier
+                                    .widthIn(min = 132.dp)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inline_import_csv_button"),
+                                shape = RoundedCornerShape(8.dp)
                             ) {
-                                FilledTonalButton(
-                                    onClick = onOpenManualImport,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("inline_import_csv_button"),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Icon(AppIcons.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Importer CSV", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        val csv = onExportCsv()
-                                        val clipboard =
-                                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("LotoProba Export", csv))
-                                        Toast.makeText(
-                                            context,
-                                            "${draws.size} tirages copiés au format CSV.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("inline_export_csv_button"),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Exporter CSV", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
+                                Icon(AppIcons.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Importer CSV",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            OutlinedButton(
+                                onClick = {
+                                    val csv = onExportCsv()
+                                    val clipboard =
+                                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("LotoProba Export", csv))
+                                    Toast.makeText(
+                                        context,
+                                        "${draws.size} tirages copiés au format CSV.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                },
+                                modifier = Modifier
+                                    .widthIn(min = 132.dp)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inline_export_csv_button"),
+                                shape = RoundedCornerShape(8.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = onOpenAddDraw,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("inline_add_draw_button"),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Ajouter tirage", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
+                                Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Exporter CSV",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
-                                OutlinedButton(
-                                    onClick = onOpenAddSource,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("inline_add_source_button"),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Icon(AppIcons.Public, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Nouvelle source", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
+                            OutlinedButton(
+                                onClick = onOpenAddDraw,
+                                modifier = Modifier
+                                    .widthIn(min = 132.dp)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inline_add_draw_button"),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Ajouter tirage",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = onOpenAddSource,
+                                modifier = Modifier
+                                    .widthIn(min = 132.dp)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inline_add_source_button"),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Icon(AppIcons.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Ajouter un lien",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -507,6 +603,7 @@ fun DrawsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { isSearchSectionExpanded = !isSearchSectionExpanded }
                             .padding(horizontal = 4.dp, vertical = 6.dp)
@@ -514,7 +611,10 @@ fun DrawsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(
                                 Icons.Default.Search,
                                 contentDescription = null,
@@ -529,7 +629,9 @@ fun DrawsScreen(
                                     "Filtrer l'historique par numéro (0–90)"
                                 },
                                 fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -551,8 +653,11 @@ fun DrawsScreen(
                         ) {
                             OutlinedTextField(
                                 value = filterNumberText,
-                                onValueChange = { if (it.length <= 2) filterNumberText = it },
-                                label = { Text("Numéro (0-90)", fontSize = 11.sp) },
+                                onValueChange = { value ->
+                                    val digits = value.filter { it.isDigit() }
+                                    if (digits.length <= 2) filterNumberText = digits
+                                },
+                                label = { Text("Numéro (0-90)", fontSize = 11.sp, maxLines = 1) },
                                 placeholder = { Text("Ex: 17", fontSize = 11.sp) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -576,7 +681,8 @@ fun DrawsScreen(
                                     text = "${filteredDraws.size} trouvé(s)",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -592,11 +698,13 @@ fun DrawsScreen(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
 
-        // 6. Liste des tirages (ou état vide)
+        // 6. Liste des tirages
         if (filteredDraws.isEmpty()) {
             item(key = "empty_draws_state") {
                 Card(
@@ -624,7 +732,9 @@ fun DrawsScreen(
                                 "Aucun tirage enregistré pour cette source"
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -672,13 +782,16 @@ private fun DrawItemCard(
                         text = draw.dateString,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = draw.drawName,
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -712,5 +825,34 @@ private fun DrawItemCard(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f, name = "Draws 320dp 1.5x")
+@Preview(showBackground = true, widthDp = 360, name = "Draws 360dp")
+@Preview(showBackground = true, widthDp = 411, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Draws 411dp Sombre")
+@Composable
+private fun DrawsScreenPreview() {
+    MyApplicationTheme {
+        DrawsScreen(
+            sources = listOf(
+                LotoSource("niger_loto", "Niger Loto (CSV intégré)", "Niger", "asset://niger_2years.csv", "CSV")
+            ),
+            selectedSourceId = "niger_loto",
+            draws = listOf(
+                LotoDraw(1, "niger_loto", "2026-11-28", "Tirage Principal", 5, 19, 42, 68, 89),
+                LotoDraw(2, "niger_loto", "2026-11-27", "Tirage Principal", 2, 14, 33, 57, 81)
+            ),
+            isRefreshing = false,
+            lastSyncText = "Dernière synchro : 29/11/2026 à 08:00 — À jour",
+            onSelectSource = {},
+            onRefreshWeb = {},
+            onOpenManualImport = {},
+            onOpenAddDraw = {},
+            onOpenAddSource = {},
+            onEditCurrentSource = {},
+            onExportCsv = { "" },
+            onDeleteDraw = {}
+        )
     }
 }

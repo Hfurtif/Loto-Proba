@@ -20,31 +20,46 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
+data class AiSummaryOutcome(
+    val record: AiEvaluationRecord,
+    val usedLocalFallback: Boolean,
+    val statusNotice: String? = null
+)
 
-    private val client = OkHttpClient.Builder()
+data class AiUserReportOutcome(
+    val reportText: String,
+    val usedLocalFallback: Boolean,
+    val statusNotice: String? = null
+)
+
+class GeminiLotoService(
+    private val apiKeyManager: ApiKeyManager,
+    private val modelsToTry: List<String> = DEFAULT_MODELS,
+    private val baseUrl: String = DEFAULT_BASE_URL,
+    private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
+) {
 
     companion object {
         private const val TAG = "GeminiLotoService"
-        private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-        private const val PRIMARY_MODEL = "gemini-2.5-flash"
-        private const val FALLBACK_MODEL = "gemini-1.5-flash"
+        private const val DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+        val DEFAULT_MODELS = listOf("gemini-2.5-flash", "gemini-2.0-flash")
+        private const val MAX_OUTPUT_TOKENS = 2048
     }
 
     /**
-     * Génère une synthèse statistique descriptive sur les données historiques (et non une divination).
+     * Génère une synthèse statistique descriptive sur les données historiques (et non une prédiction).
      */
-    suspend fun generatePrediction(
+    suspend fun generateDescriptiveSummary(
         recentDraws: List<LotoDraw>,
         numberStats: List<NumberStat>,
         topPairs: List<PairStat>,
         sourceId: String,
         sourceName: String
-    ): Result<AiEvaluationRecord> = withContext(Dispatchers.IO) {
+    ): Result<AiSummaryOutcome> = withContext(Dispatchers.IO) {
         val apiKey = apiKeyManager.getEffectiveApiKey()
         val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val todayStr = sdfDate.format(Date())
@@ -52,9 +67,17 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
         cal.add(Calendar.DAY_OF_YEAR, 1)
         val targetDateStr = sdfDate.format(cal.time)
 
-        if (apiKey.isEmpty() || apiKey.contains("MY_GEMINI_API_KEY", ignoreCase = true)) {
+        if (!isUsableApiKey(apiKey)) {
+            val local = generateLocalFallbackSummary(
+                numberStats = numberStats,
+                topPairs = topPairs,
+                sourceId = sourceId,
+                todayStr = todayStr,
+                targetDateStr = targetDateStr,
+                prefixNotice = null
+            )
             return@withContext Result.success(
-                generateLocalFallbackSummary(numberStats, topPairs, sourceId, todayStr, targetDateStr)
+                AiSummaryOutcome(record = local, usedLocalFallback = true)
             )
         }
 
@@ -62,48 +85,82 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
             val prompt = buildSummaryPrompt(recentDraws, numberStats, topPairs, sourceName, targetDateStr)
             val jsonResponse = callGeminiApi(apiKey, prompt)
 
-            val record = parseSummaryResponse(
+            val record = parseSummaryResponseOrNull(
                 jsonText = jsonResponse,
                 sourceId = sourceId,
                 dateGenerated = todayStr,
                 targetDate = targetDateStr
             )
-            Result.success(record)
+
+            if (record != null) {
+                Result.success(AiSummaryOutcome(record = record, usedLocalFallback = false))
+            } else {
+                val notice = "Réponse Gemini vide ou incomplète : synthèse statistique locale utilisée."
+                val local = generateLocalFallbackSummary(
+                    numberStats = numberStats,
+                    topPairs = topPairs,
+                    sourceId = sourceId,
+                    todayStr = todayStr,
+                    targetDateStr = targetDateStr,
+                    prefixNotice = notice
+                )
+                Result.success(
+                    AiSummaryOutcome(record = local, usedLocalFallback = true, statusNotice = notice)
+                )
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Erreur API Gemini, utilisation de la synthèse locale", e)
+            val reason = when {
+                e.message?.contains("MAX_TOKENS", ignoreCase = true) == true ->
+                    "Réponse Gemini tronquée (MAX_TOKENS) : synthèse statistique locale utilisée."
+                else ->
+                    "Service Gemini indisponible (${e.localizedMessage ?: "erreur réseau"}) : synthèse statistique locale utilisée."
+            }
+            val local = generateLocalFallbackSummary(
+                numberStats = numberStats,
+                topPairs = topPairs,
+                sourceId = sourceId,
+                todayStr = todayStr,
+                targetDateStr = targetDateStr,
+                prefixNotice = reason
+            )
             Result.success(
-                generateLocalFallbackSummary(numberStats, topPairs, sourceId, todayStr, targetDateStr)
+                AiSummaryOutcome(record = local, usedLocalFallback = true, statusNotice = reason)
             )
         }
     }
 
     /**
-     * Compare rétrospectivement le dernier tirage enregistré avec la sélection statistique archivée.
+     * Compare rétrospectivement le dernier tirage enregistré avec la synthèse statistique archivée.
      */
-    suspend fun evaluateDrawAgainstPrediction(
+    suspend fun evaluateDrawRetrospectively(
         latestDraw: LotoDraw,
-        prediction: AiEvaluationRecord,
-        recentDraws: List<LotoDraw>
-    ): Result<AiEvaluationRecord> = withContext(Dispatchers.IO) {
+        archivedSummary: AiEvaluationRecord
+    ): Result<AiSummaryOutcome> = withContext(Dispatchers.IO) {
         val apiKey = apiKeyManager.getEffectiveApiKey()
         val drawnNumbers = latestDraw.getNumbersList()
 
-        val bankerHit = drawnNumbers.contains(prediction.bankerN1)
-        val perm5Matches = prediction.getPerm5List().filter { drawnNumbers.contains(it) }
-        val nap2Hits = prediction.getNap2List().filter { pair -> pair.all { drawnNumbers.contains(it) } }
-        val nap3Hits = prediction.getNap3List().filter { trio -> trio.all { drawnNumbers.contains(it) } }
+        val bankerHit = drawnNumbers.contains(archivedSummary.bankerN1)
+        val perm5Matches = archivedSummary.getPerm5List().filter { drawnNumbers.contains(it) }
+        val nap2Hits = archivedSummary.getNap2List().filter { pair -> pair.all { drawnNumbers.contains(it) } }
+        val nap3Hits = archivedSummary.getNap3List().filter { trio -> trio.all { drawnNumbers.contains(it) } }
 
-        if (apiKey.isEmpty() || apiKey.contains("MY_GEMINI_API_KEY", ignoreCase = true)) {
+        if (!isUsableApiKey(apiKey)) {
             val localEvaluation = generateLocalFallbackEvaluation(
-                latestDraw, prediction, bankerHit, perm5Matches
+                latestDraw = latestDraw,
+                archivedSummary = archivedSummary,
+                bankerHit = bankerHit,
+                perm5Matches = perm5Matches
             )
-            return@withContext Result.success(localEvaluation)
+            return@withContext Result.success(
+                AiSummaryOutcome(record = localEvaluation, usedLocalFallback = true)
+            )
         }
 
         try {
             val prompt = buildEvaluationPrompt(
                 latestDraw = latestDraw,
-                prediction = prediction,
+                archivedSummary = archivedSummary,
                 bankerHit = bankerHit,
                 perm5Matches = perm5Matches,
                 nap2Hits = nap2Hits,
@@ -112,6 +169,19 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
             val responseText = callGeminiApi(apiKey, prompt)
 
             val evaluationJson = extractJsonFromResponse(responseText)
+            if (evaluationJson == null) {
+                val notice = "Réponse Gemini incomplète lors de la comparaison : bilan local utilisé."
+                val localEvaluation = generateLocalFallbackEvaluation(
+                    latestDraw = latestDraw,
+                    archivedSummary = archivedSummary,
+                    bankerHit = bankerHit,
+                    perm5Matches = perm5Matches
+                )
+                return@withContext Result.success(
+                    AiSummaryOutcome(record = localEvaluation, usedLocalFallback = true, statusNotice = notice)
+                )
+            }
+
             val verdictSummary = evaluationJson.optString("verdictSummary").ifEmpty {
                 buildDefaultVerdict(bankerHit, perm5Matches.size, nap2Hits.size)
             }
@@ -122,7 +192,7 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
                 "Ces comparaisons illustrent la variance normale des tirages aléatoires indépendants."
             }
 
-            val evaluatedRecord = prediction.copy(
+            val evaluatedRecord = archivedSummary.copy(
                 evaluated = true,
                 actualDrawDate = latestDraw.dateString,
                 actualWinningNumbersCsv = drawnNumbers.joinToString(","),
@@ -131,13 +201,19 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
                 actionAdviceNextDraw = actionAdvice,
                 matchedCount = perm5Matches.size
             )
-            Result.success(evaluatedRecord)
+            Result.success(AiSummaryOutcome(record = evaluatedRecord, usedLocalFallback = false))
         } catch (e: Exception) {
             Log.e(TAG, "Erreur API Gemini pendant la comparaison, repli local", e)
+            val notice = "Comparaison Gemini indisponible (${e.localizedMessage ?: "réponse tronquée"}) : bilan local utilisé."
             val localEvaluation = generateLocalFallbackEvaluation(
-                latestDraw, prediction, bankerHit, perm5Matches
+                latestDraw = latestDraw,
+                archivedSummary = archivedSummary,
+                bankerHit = bankerHit,
+                perm5Matches = perm5Matches
             )
-            Result.success(localEvaluation)
+            Result.success(
+                AiSummaryOutcome(record = localEvaluation, usedLocalFallback = true, statusNotice = notice)
+            )
         }
     }
 
@@ -148,33 +224,58 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
         analysis: UserNumbersAnalysis,
         recentDraws: List<LotoDraw>,
         sourceName: String
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<AiUserReportOutcome> = withContext(Dispatchers.IO) {
         val apiKey = apiKeyManager.getEffectiveApiKey()
-        if (apiKey.isEmpty() || apiKey.contains("MY_GEMINI_API_KEY", ignoreCase = true)) {
-            return@withContext Result.success(buildLocalUserNumbersAiSummary(analysis))
+        if (!isUsableApiKey(apiKey)) {
+            return@withContext Result.success(
+                AiUserReportOutcome(
+                    reportText = buildLocalUserNumbersAiSummary(analysis),
+                    usedLocalFallback = true
+                )
+            )
         }
 
         try {
             val prompt = buildUserNumbersPrompt(analysis, recentDraws, sourceName)
             val responseText = callGeminiApi(apiKey, prompt).trim()
             if (responseText.isNotEmpty()) {
-                Result.success(responseText)
+                Result.success(AiUserReportOutcome(reportText = responseText, usedLocalFallback = false))
             } else {
-                Result.success(buildLocalUserNumbersAiSummary(analysis))
+                val notice = "Réponse Gemini vide : synthèse statistique locale utilisée."
+                Result.success(
+                    AiUserReportOutcome(
+                        reportText = "$notice\n\n${buildLocalUserNumbersAiSummary(analysis)}",
+                        usedLocalFallback = true,
+                        statusNotice = notice
+                    )
+                )
             }
         } catch (e: Exception) {
             Log.e(TAG, "Erreur API Gemini sur analyse utilisateur, repli local", e)
-            Result.success(buildLocalUserNumbersAiSummary(analysis))
+            val notice = "Service Gemini indisponible ou tronqué : synthèse locale affichée."
+            Result.success(
+                AiUserReportOutcome(
+                    reportText = "$notice\n\n${buildLocalUserNumbersAiSummary(analysis)}",
+                    usedLocalFallback = true,
+                    statusNotice = notice
+                )
+            )
         }
     }
 
+    private fun isUsableApiKey(apiKey: String): Boolean {
+        return apiKey.isNotEmpty() &&
+            !apiKey.contains("MY_GEMINI_API_KEY", ignoreCase = true) &&
+            !apiKey.contains("unused", ignoreCase = true)
+    }
+
     private fun callGeminiApi(apiKey: String, prompt: String): String {
-        val modelsToTry = listOf(PRIMARY_MODEL, FALLBACK_MODEL)
         var lastException: Exception? = null
 
         for (model in modelsToTry) {
             try {
-                val url = "$BASE_URL/$model:generateContent?key=$apiKey"
+                // La clé API est transmise exclusivement dans l'en-tête HTTP x-goog-api-key (jamais dans l'URL).
+                val url = "${baseUrl.trimEnd('/')}/$model:generateContent"
                 val requestJson = JSONObject().apply {
                     val contents = JSONArray().apply {
                         val contentObj = JSONObject().apply {
@@ -188,29 +289,48 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
                     put("contents", contents)
                     put("generationConfig", JSONObject().apply {
                         put("temperature", 0.3)
-                        put("maxOutputTokens", 1000)
+                        put("maxOutputTokens", MAX_OUTPUT_TOKENS)
                     })
                 }
 
                 val body = requestJson.toString().toRequestBody("application/json".toMediaType())
-                val request = Request.Builder().url(url).post(body).build()
+                val request = Request.Builder()
+                    .url(url)
+                    .header("x-goog-api-key", apiKey)
+                    .header("Content-Type", "application/json")
+                    .post(body)
+                    .build()
 
                 client.newCall(request).execute().use { response ->
                     val respBody = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
-                        throw IllegalStateException("API error ${response.code}: $respBody")
+                        throw IllegalStateException("API error ${response.code}")
                     }
 
                     val root = JSONObject(respBody)
                     val candidates = root.optJSONArray("candidates")
                     if (candidates != null && candidates.length() > 0) {
-                        val content = candidates.getJSONObject(0).optJSONObject("content")
+                        val candidate = candidates.getJSONObject(0)
+                        val finishReason = candidate.optString("finishReason", "")
+                        val content = candidate.optJSONObject("content")
                         val parts = content?.optJSONArray("parts")
-                        if (parts != null && parts.length() > 0) {
-                            return parts.getJSONObject(0).optString("text")
+                        val text = parts?.let { arr ->
+                            buildString {
+                                for (i in 0 until arr.length()) {
+                                    append(arr.getJSONObject(i).optString("text"))
+                                }
+                            }.trim()
+                        }.orEmpty()
+
+                        if (text.isBlank()) {
+                            throw IllegalStateException("Réponse Gemini vide ($finishReason)")
                         }
+                        if (finishReason.equals("MAX_TOKENS", ignoreCase = true) && text.contains("{") && !text.trimEnd().endsWith("}")) {
+                            throw IllegalStateException("Réponse tronquée (MAX_TOKENS)")
+                        }
+                        return text
                     }
-                    throw IllegalStateException("Format de réponse inattendu : $respBody")
+                    throw IllegalStateException("Format de réponse Gemini inattendu")
                 }
             } catch (e: Exception) {
                 lastException = e
@@ -269,21 +389,21 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
 
     private fun buildEvaluationPrompt(
         latestDraw: LotoDraw,
-        prediction: AiEvaluationRecord,
+        archivedSummary: AiEvaluationRecord,
         bankerHit: Boolean,
         perm5Matches: List<Int>,
         nap2Hits: List<List<Int>>,
         nap3Hits: List<List<Int>>
     ): String {
         val drawnStr = latestDraw.getNumbersList().joinToString(" - ")
-        val perm5Str = prediction.getPerm5List().joinToString(" - ")
+        val perm5Str = archivedSummary.getPerm5List().joinToString(" - ")
 
         return """
             Tu es un analyste statistique objectif (jeu 5/90).
             Comparaison rétrospective avec le tirage du ${latestDraw.dateString} : $drawnStr.
 
             Sélection statistique archivée :
-            - Repère NAP 1 : ${prediction.bankerN1} (${if (bankerHit) "présent" else "absent"})
+            - Repère NAP 1 : ${archivedSummary.bankerN1} (${if (bankerHit) "présent" else "absent"})
             - Sélection 5 numéros : $perm5Str
             - Correspondances trouvées : ${if (perm5Matches.isEmpty()) "Aucune" else perm5Matches.joinToString(", ")} (${perm5Matches.size}/5)
             - Paires NAP 2 trouvées : ${nap2Hits.size}
@@ -299,13 +419,17 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
         """.trimIndent()
     }
 
-    private fun parseSummaryResponse(
+    private fun parseSummaryResponseOrNull(
         jsonText: String,
         sourceId: String,
         dateGenerated: String,
         targetDate: String
-    ): AiEvaluationRecord {
-        val json = extractJsonFromResponse(jsonText)
+    ): AiEvaluationRecord? {
+        val json = extractJsonFromResponse(jsonText) ?: return null
+        if (!json.has("bankerN1") && !json.has("perm5") && !json.has("aiReasoning")) {
+            return null
+        }
+
         val banker = json.optInt("bankerN1", 17).coerceIn(0, 90)
 
         val pairsArr = json.optJSONArray("nap2Pairs")
@@ -351,9 +475,9 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
         }
 
         val reasoning = json.optString("aiReasoning").ifEmpty {
-            "Synthèse descriptive établie sur les fréquences observées et les écarts passés. Ces chiffres n'ont aucune valeur prédictive."
+            "Synthèse descriptive établie sur les fréquences observées et les écarts passés, à titre purement informatif."
         }
-        val score = json.optInt("confidenceScore", 50)
+        val score = json.optInt("confidenceScore", 50).coerceIn(0, 100)
 
         return AiEvaluationRecord(
             sourceId = sourceId,
@@ -369,15 +493,19 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
         )
     }
 
-    private fun extractJsonFromResponse(raw: String): JSONObject {
+    private fun extractJsonFromResponse(raw: String): JSONObject? {
         val trimmed = raw.trim()
         val startIndex = trimmed.indexOf('{')
         val endIndex = trimmed.lastIndexOf('}')
-        if (startIndex != -1 && endIndex != -1 && endIndex > startIndex) {
-            val jsonSub = trimmed.substring(startIndex, endIndex + 1)
-            return JSONObject(jsonSub)
+        if (startIndex == -1 || endIndex == -1 || endIndex <= startIndex) {
+            return null
         }
-        return JSONObject()
+        return try {
+            val jsonSub = trimmed.substring(startIndex, endIndex + 1)
+            JSONObject(jsonSub)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun generateLocalFallbackSummary(
@@ -385,7 +513,8 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
         topPairs: List<PairStat>,
         sourceId: String,
         todayStr: String,
-        targetDateStr: String
+        targetDateStr: String,
+        prefixNotice: String?
     ): AiEvaluationRecord {
         val topHot = numberStats.sortedByDescending { it.count }.take(10).map { it.number }
         val topGaps = numberStats.sortedByDescending { it.currentGap }.take(10).map { it.number }
@@ -394,14 +523,19 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
         val part2 = topGaps.firstOrNull { it != banker } ?: 53
         val part3 = topPairs.firstOrNull { it.n1 == banker || it.n2 == banker }
             ?.let { if (it.n1 == banker) it.n2 else it.n1 } ?: 29
-        val part4 = topHot.getOrNull(1) ?: 82
-        val part5 = topGaps.getOrNull(1) ?: 4
+        val part4 = topHot.firstOrNull { it != banker && it != part2 && it != part3 } ?: 82
+        val part5 = topGaps.firstOrNull { it != banker && it != part2 && it != part3 && it != part4 } ?: 4
 
         val perm5 = listOf(banker, part2, part3, part4, part5).distinct()
         val nap2 = listOf("$banker-$part2", "$banker-$part3")
         val nap3 = listOf("$banker-$part2-$part3")
 
-        val reasoning = "Synthèse statistique locale (hors ligne) : le numéro $banker présente la fréquence observée la plus élevée sur l'historique archivé, accompagné du numéro $part2 (écart actuel le plus long) et du numéro $part3 (co-occurrence observée). Statistiques sur les tirages passés uniquement, à titre informatif."
+        val baseReasoning = "Synthèse statistique locale (hors ligne) : le numéro $banker présente la fréquence observée la plus élevée sur l'historique archivé, accompagné du numéro $part2 (écart actuel le plus long) et du numéro $part3 (co-occurrence observée). Statistiques sur les tirages passés uniquement, à titre informatif."
+        val fullReasoning = if (prefixNotice.isNullOrBlank()) {
+            baseReasoning
+        } else {
+            "$prefixNotice\n\n$baseReasoning"
+        }
 
         return AiEvaluationRecord(
             sourceId = sourceId,
@@ -411,7 +545,7 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
             nap2PairsCsv = nap2.joinToString(","),
             nap3TriosCsv = nap3.joinToString(","),
             perm5Csv = perm5.take(5).joinToString(","),
-            aiReasoning = reasoning,
+            aiReasoning = fullReasoning,
             confidenceScore = 50,
             evaluated = false
         )
@@ -419,16 +553,16 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
 
     private fun generateLocalFallbackEvaluation(
         latestDraw: LotoDraw,
-        prediction: AiEvaluationRecord,
+        archivedSummary: AiEvaluationRecord,
         bankerHit: Boolean,
         perm5Matches: List<Int>
     ): AiEvaluationRecord {
         val drawn = latestDraw.getNumbersList()
         val verdict = when {
             bankerHit && perm5Matches.size >= 2 ->
-                "Correspondance partielle : repère ${prediction.bankerN1} présent et ${perm5Matches.size}/5 numéros retrouvés."
+                "Correspondance partielle : repère ${archivedSummary.bankerN1} présent et ${perm5Matches.size}/5 numéros retrouvés."
             bankerHit ->
-                "Repère NAP 1 (${prediction.bankerN1}) présent parmi les 5 numéros du tirage."
+                "Repère NAP 1 (${archivedSummary.bankerN1}) présent parmi les 5 numéros du tirage."
             perm5Matches.size >= 2 ->
                 "${perm5Matches.size}/5 numéros de la sélection figurent dans ce tirage (${perm5Matches.joinToString(", ")})."
             perm5Matches.size == 1 ->
@@ -442,7 +576,7 @@ class GeminiLotoService(private val apiKeyManager: ApiKeyManager) {
 
         val advice = "Rappel statistique : chaque tirage est indépendant des tirages passés. Les fréquences observées dans l'historique ne modifient jamais l'équiprobabilité des tirages suivants."
 
-        return prediction.copy(
+        return archivedSummary.copy(
             evaluated = true,
             actualDrawDate = latestDraw.dateString,
             actualWinningNumbersCsv = drawn.joinToString(","),

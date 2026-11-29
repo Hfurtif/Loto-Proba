@@ -2,12 +2,18 @@ package com.lotoproba.app.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -24,13 +30,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lotoproba.app.ui.components.AppIcons
+import com.lotoproba.app.ui.theme.MyApplicationTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddDrawDialog(
     onDismiss: () -> Unit,
@@ -56,15 +66,26 @@ fun AddDrawDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(AppIcons.AddCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Nouveau tirage", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Nouveau tirage",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = dateText,
                     onValueChange = { dateText = it },
-                    label = { Text("Date (YYYY-MM-DD)") },
+                    label = { Text("Date (YYYY-MM-DD)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -73,7 +94,8 @@ fun AddDrawDialog(
                 OutlinedTextField(
                     value = nameText,
                     onValueChange = { nameText = it },
-                    label = { Text("Nom du tirage") },
+                    label = { Text("Nom du tirage", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -82,50 +104,56 @@ fun AddDrawDialog(
                 Text(
                     text = "5 numéros distincts (0 à 90) :",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
+                // Ligne 1 : 3 premiers champs (N1, N2, N3)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val mod = Modifier.weight(1f)
-                    OutlinedTextField(
+                    NumberDigitField(
                         value = n1Text,
-                        onValueChange = { if (it.length <= 2) n1Text = it },
-                        label = { Text("N1") },
-                        modifier = mod,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        label = "N1",
+                        onValueChange = { n1Text = it },
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
+                    NumberDigitField(
                         value = n2Text,
-                        onValueChange = { if (it.length <= 2) n2Text = it },
-                        label = { Text("N2") },
-                        modifier = mod,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        label = "N2",
+                        onValueChange = { n2Text = it },
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
+                    NumberDigitField(
                         value = n3Text,
-                        onValueChange = { if (it.length <= 2) n3Text = it },
-                        label = { Text("N3") },
-                        modifier = mod,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        label = "N3",
+                        onValueChange = { n3Text = it },
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Ligne 2 : 2 derniers champs (N4, N5)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NumberDigitField(
                         value = n4Text,
-                        onValueChange = { if (it.length <= 2) n4Text = it },
-                        label = { Text("N4") },
-                        modifier = mod,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        label = "N4",
+                        onValueChange = { n4Text = it },
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
+                    NumberDigitField(
                         value = n5Text,
-                        onValueChange = { if (it.length <= 2) n5Text = it },
-                        label = { Text("N5") },
-                        modifier = mod,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        label = "N5",
+                        onValueChange = { n5Text = it },
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -134,46 +162,109 @@ fun AddDrawDialog(
                     Text(
                         text = errorMessage ?: "",
                         color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = "Annuler",
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            val nums = listOfNotNull(
+                                n1Text.toIntOrNull(),
+                                n2Text.toIntOrNull(),
+                                n3Text.toIntOrNull(),
+                                n4Text.toIntOrNull(),
+                                n5Text.toIntOrNull()
+                            )
+                            if (nums.size != 5) {
+                                errorMessage = "Veuillez saisir les 5 numéros."
+                                return@Button
+                            }
+                            if (nums.any { it !in 0..90 }) {
+                                errorMessage = "Chaque numéro doit être compris entre 0 et 90."
+                                return@Button
+                            }
+                            if (nums.toSet().size != 5) {
+                                errorMessage = "Les 5 numéros doivent être strictement distincts."
+                                return@Button
+                            }
+                            val ok = onConfirm(
+                                dateText.trim(),
+                                nums[0],
+                                nums[1],
+                                nums[2],
+                                nums[3],
+                                nums[4],
+                                nameText.trim()
+                            )
+                            if (ok) {
+                                onDismiss()
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = "Enregistrer",
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val nums = listOfNotNull(
-                        n1Text.toIntOrNull(),
-                        n2Text.toIntOrNull(),
-                        n3Text.toIntOrNull(),
-                        n4Text.toIntOrNull(),
-                        n5Text.toIntOrNull()
-                    )
-                    if (nums.size != 5) {
-                        errorMessage = "Veuillez saisir les 5 numéros."
-                        return@Button
-                    }
-                    if (nums.any { it !in 0..90 }) {
-                        errorMessage = "Chaque numéro doit être compris entre 0 et 90."
-                        return@Button
-                    }
-                    if (nums.toSet().size != 5) {
-                        errorMessage = "Les 5 numéros doivent être strictement distincts."
-                        return@Button
-                    }
-                    val ok = onConfirm(dateText.trim(), nums[0], nums[1], nums[2], nums[3], nums[4], nameText.trim())
-                    if (ok) {
-                        onDismiss()
-                    }
-                }
-            ) {
-                Text("Enregistrer")
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
-                Text("Annuler")
-            }
-        }
+        confirmButton = {},
+        dismissButton = null
     )
+}
+
+@Composable
+private fun NumberDigitField(
+    value: String,
+    label: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { candidate ->
+            val digitsOnly = candidate.filter { it.isDigit() }
+            if (digitsOnly.length <= 2) {
+                onValueChange(digitsOnly)
+            }
+        },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        singleLine = true,
+        modifier = modifier.widthIn(min = 68.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    )
+}
+
+@Preview(showBackground = true, widthDp = 320, fontScale = 1.5f, name = "AddDraw 320dp 1.5x")
+@Composable
+private fun AddDrawDialogPreview() {
+    MyApplicationTheme {
+        AddDrawDialog(
+            onDismiss = {},
+            onConfirm = { _, _, _, _, _, _, _ -> true }
+        )
+    }
 }
