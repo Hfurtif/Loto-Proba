@@ -12,22 +12,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,9 +55,28 @@ import com.lotoproba.app.ui.theme.lotoSemanticColors
 fun TrackingScreen(
     trackedCombinations: List<ProposedCombination>,
     summary: TrackingSummary,
+    isCalculatingRetroTest: Boolean = false,
+    onRecalculateRetroTest: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = lotoSemanticColors()
+
+    val pendingReal = remember(trackedCombinations) {
+        trackedCombinations.filter { !it.evaluated && !it.isRetroTest() }
+    }
+    val evaluatedReal = remember(trackedCombinations) {
+        trackedCombinations.filter { it.evaluated && !it.isRetroTest() }
+    }
+    val retroTests = remember(trackedCombinations) {
+        trackedCombinations.filter { it.isRetroTest() }
+    }
+    val pendingByDate = remember(pendingReal) {
+        pendingReal.groupBy { it.targetDateString }
+    }
+    val retroAvgMatches = remember(retroTests) {
+        if (retroTests.isEmpty()) 0.0
+        else retroTests.sumOf { it.matchedCount.coerceAtLeast(0) }.toDouble() / retroTests.size
+    }
 
     LazyColumn(
         modifier = modifier
@@ -61,9 +88,213 @@ fun TrackingScreen(
             StatsHonestyBanner()
         }
 
+        // 1. En haut : carte « En attente : combinaisons pour le [date] » tant que le tirage n'est pas arrivé
+        if (pendingByDate.isNotEmpty()) {
+            pendingByDate.forEach { (pendingDate, itemsForDate) ->
+                item(key = "pending_header_$pendingDate") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tracking_pending_card"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.warningContainer)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    AppIcons.HourglassEmpty,
+                                    contentDescription = null,
+                                    tint = colors.warningTitle,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "En attente : combinaisons pour le $pendingDate",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = colors.warningTitle,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "${itemsForDate.size} sélection(s) enregistrée(s) — comparaison automatique dès l'arrivée du tirage.",
+                                fontSize = 11.5.sp,
+                                color = colors.warningTitle.copy(alpha = 0.9f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                items(
+                    items = itemsForDate,
+                    key = { "pending_${it.id}" }
+                ) { item ->
+                    TrackedCombinationCard(item = item)
+                }
+            }
+        }
+
+        // 2. Comparaisons réelles archivées
+        item(key = "tracking_real_history_header") {
+            Text(
+                text = "Comparaisons réelles (${evaluatedReal.size}) :",
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("tracking_real_section_header")
+            )
+        }
+
+        if (evaluatedReal.isEmpty()) {
+            item(key = "tracking_real_empty") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                AppIcons.HourglassEmpty,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (pendingReal.isNotEmpty()) {
+                                    "Aucune comparaison réelle terminée pour l'instant. Les combinaisons en attente seront évaluées dès l'arrivée du tirage."
+                                } else {
+                                    "Aucune comparaison réelle archivée pour le moment."
+                                },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.5.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            items(
+                items = evaluatedReal,
+                key = { "real_${it.id}" }
+            ) { item ->
+                TrackedCombinationCard(item = item)
+            }
+        }
+
+        // 3. Section séparée : Rétro-test honnête (30 derniers jours)
+        item(key = "tracking_retro_section") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tracking_retro_section_header"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "Rétro-test honnête (30 derniers jours)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Simule chaque jour en utilisant uniquement les tirages strictement antérieurs, puis compare au tirage du jour. Ces lignes restent séparées du bilan réel.",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 16.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = onRecalculateRetroTest,
+                            enabled = !isCalculatingRetroTest,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("recalculate_retro_test_button"),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            if (isCalculatingRetroTest) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Calcul du rétro-test...",
+                                    fontSize = 13.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Recalculer sur les 30 derniers jours",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (retroTests.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "${retroTests.size} ligne(s) de rétro-test • Moyenne observée rétro-test : ${"%.3f".format(retroAvgMatches)}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (retroTests.isNotEmpty()) {
+            items(
+                items = retroTests,
+                key = { "retro_${it.id}" }
+            ) { item ->
+                TrackedCombinationCard(item = item)
+            }
+        }
+
+        // 4. En bas : Statistiques réelles uniquement (hors rétro-tests et données supprimées)
         item(key = "tracking_summary_card") {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tracking_summary_card"),
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = colors.infoContainer)
             ) {
@@ -87,7 +318,7 @@ fun TrackingScreen(
                         }
 
                         Text(
-                            text = "${summary.totalTestedCombinations} sélections évaluées",
+                            text = "${summary.totalTestedCombinations} sélections réelles évaluées",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.infoMuted,
@@ -95,6 +326,15 @@ fun TrackingScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Comparaisons réelles uniquement (hors rétro-tests)",
+                        fontSize = 11.sp,
+                        color = colors.infoMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -188,57 +428,6 @@ fun TrackingScreen(
                 }
             }
         }
-
-        item(key = "tracking_history_header") {
-            Text(
-                text = "Historique des comparaisons archivées :",
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        if (trackedCombinations.isEmpty()) {
-            item(key = "tracking_empty") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                AppIcons.HourglassEmpty,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Aucune sélection archivée pour le moment.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            items(
-                items = trackedCombinations,
-                key = { it.id }
-            ) { item ->
-                TrackedCombinationCard(item = item)
-            }
-        }
     }
 }
 
@@ -285,11 +474,18 @@ private fun TrackedCombinationCard(item: ProposedCombination) {
     val colors = lotoSemanticColors()
     val matchedList = item.getMatchedNumbersList()
     val allNumbers = item.getNumbersList()
+    val isRetro = item.isRetroTest()
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isRetro) {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -313,6 +509,23 @@ private fun TrackedCombinationCard(item: ProposedCombination) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
+                    if (isRetro) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "Rétro-test",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
 
                 if (item.evaluated) {
@@ -436,6 +649,16 @@ private fun TrackingScreenPreview() {
                 ProposedCombination(
                     id = 1,
                     sourceId = "niger_loto",
+                    targetDateString = "2026-11-29",
+                    rank = 1,
+                    numbersCsv = "5,17,45,68,82",
+                    scorePercent = 72.0,
+                    weightsSummary = "Réc:40% | Glob:30% | Ret:30%",
+                    evaluated = false
+                ),
+                ProposedCombination(
+                    id = 2,
+                    sourceId = "niger_loto",
                     targetDateString = "2026-11-28",
                     rank = 1,
                     numbersCsv = "5,17,45,68,82",
@@ -444,6 +667,18 @@ private fun TrackingScreenPreview() {
                     evaluated = true,
                     matchedCount = 1,
                     matchedNumbersCsv = "17"
+                ),
+                ProposedCombination(
+                    id = 3,
+                    sourceId = "niger_loto",
+                    targetDateString = "2026-11-27",
+                    rank = 1,
+                    numbersCsv = "2,11,33,44,77",
+                    scorePercent = 69.0,
+                    weightsSummary = "rétro-test • Réc:40% | Glob:30% | Ret:30%",
+                    evaluated = true,
+                    matchedCount = 1,
+                    matchedNumbersCsv = "33"
                 )
             ),
             summary = TrackingSummary(

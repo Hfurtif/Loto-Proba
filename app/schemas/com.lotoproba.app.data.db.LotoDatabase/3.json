@@ -1,0 +1,358 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "b087c934adccea57e519db6e8cf96971",
+    "entities": [
+      {
+        "tableName": "loto_draws",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourceId` TEXT NOT NULL, `dateString` TEXT NOT NULL, `drawName` TEXT NOT NULL, `n1` INTEGER NOT NULL, `n2` INTEGER NOT NULL, `n3` INTEGER NOT NULL, `n4` INTEGER NOT NULL, `n5` INTEGER NOT NULL, `timestamp` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateString",
+            "columnName": "dateString",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "drawName",
+            "columnName": "drawName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "n1",
+            "columnName": "n1",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "n2",
+            "columnName": "n2",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "n3",
+            "columnName": "n3",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "n4",
+            "columnName": "n4",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "n5",
+            "columnName": "n5",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_loto_draws_sourceId_dateString",
+            "unique": true,
+            "columnNames": [
+              "sourceId",
+              "dateString"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_loto_draws_sourceId_dateString` ON `${TABLE_NAME}` (`sourceId`, `dateString`)"
+          },
+          {
+            "name": "index_loto_draws_dateString",
+            "unique": false,
+            "columnNames": [
+              "dateString"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_loto_draws_dateString` ON `${TABLE_NAME}` (`dateString`)"
+          }
+        ]
+      },
+      {
+        "tableName": "loto_sources",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `country` TEXT NOT NULL, `url` TEXT NOT NULL, `parserPreset` TEXT NOT NULL, `lastUpdateTimestamp` INTEGER, `lastUpdateStatus` TEXT NOT NULL, `isActive` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "country",
+            "columnName": "country",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "url",
+            "columnName": "url",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parserPreset",
+            "columnName": "parserPreset",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUpdateTimestamp",
+            "columnName": "lastUpdateTimestamp",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastUpdateStatus",
+            "columnName": "lastUpdateStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "isActive",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "proposed_combinations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourceId` TEXT NOT NULL, `targetDateString` TEXT NOT NULL, `rank` INTEGER NOT NULL, `numbersCsv` TEXT NOT NULL, `scorePercent` REAL NOT NULL, `weightsSummary` TEXT NOT NULL, `createdTimestamp` INTEGER NOT NULL, `evaluated` INTEGER NOT NULL, `matchedCount` INTEGER NOT NULL, `matchedNumbersCsv` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetDateString",
+            "columnName": "targetDateString",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rank",
+            "columnName": "rank",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "numbersCsv",
+            "columnName": "numbersCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scorePercent",
+            "columnName": "scorePercent",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weightsSummary",
+            "columnName": "weightsSummary",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdTimestamp",
+            "columnName": "createdTimestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "evaluated",
+            "columnName": "evaluated",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "matchedCount",
+            "columnName": "matchedCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "matchedNumbersCsv",
+            "columnName": "matchedNumbersCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "ai_evaluations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourceId` TEXT NOT NULL, `dateGenerated` TEXT NOT NULL, `targetDate` TEXT NOT NULL, `bankerN1` INTEGER NOT NULL, `nap2PairsCsv` TEXT NOT NULL, `nap3TriosCsv` TEXT NOT NULL, `perm5Csv` TEXT NOT NULL, `aiReasoning` TEXT NOT NULL, `confidenceScore` INTEGER NOT NULL, `evaluated` INTEGER NOT NULL, `actualDrawDate` TEXT, `actualWinningNumbersCsv` TEXT, `verdictSummary` TEXT, `explanationWhy` TEXT, `actionAdviceNextDraw` TEXT, `matchedCount` INTEGER NOT NULL, `timestamp` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceId",
+            "columnName": "sourceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateGenerated",
+            "columnName": "dateGenerated",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetDate",
+            "columnName": "targetDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bankerN1",
+            "columnName": "bankerN1",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nap2PairsCsv",
+            "columnName": "nap2PairsCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nap3TriosCsv",
+            "columnName": "nap3TriosCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "perm5Csv",
+            "columnName": "perm5Csv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aiReasoning",
+            "columnName": "aiReasoning",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidenceScore",
+            "columnName": "confidenceScore",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "evaluated",
+            "columnName": "evaluated",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "actualDrawDate",
+            "columnName": "actualDrawDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "actualWinningNumbersCsv",
+            "columnName": "actualWinningNumbersCsv",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "verdictSummary",
+            "columnName": "verdictSummary",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "explanationWhy",
+            "columnName": "explanationWhy",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "actionAdviceNextDraw",
+            "columnName": "actionAdviceNextDraw",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "matchedCount",
+            "columnName": "matchedCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b087c934adccea57e519db6e8cf96971')"
+    ]
+  }
+}

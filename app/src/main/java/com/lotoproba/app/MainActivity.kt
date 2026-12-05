@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                 val selectedNumberForCurve by viewModel.selectedNumberForCurve.collectAsStateWithLifecycle()
                 val allTrackedCombinations by viewModel.allTrackedCombinations.collectAsStateWithLifecycle()
                 val trackingSummary by viewModel.trackingSummary.collectAsStateWithLifecycle()
+                val isCalculatingRetroTest by viewModel.isCalculatingRetroTest.collectAsStateWithLifecycle()
 
                 val dailyNapPackage by viewModel.dailyNapPackage.collectAsStateWithLifecycle()
                 val userProposedNumbers by viewModel.userProposedNumbers.collectAsStateWithLifecycle()
@@ -254,12 +255,12 @@ class MainActivity : ComponentActivity() {
                                 icon = {
                                     Icon(
                                         AppIcons.Analytics,
-                                        contentDescription = "Statistiques"
+                                        contentDescription = "Stats"
                                     )
                                 },
                                 label = {
                                     Text(
-                                        "Statistiques",
+                                        "Stats",
                                         fontSize = 10.5.sp,
                                         fontWeight = if (currentTab == 2) FontWeight.Bold else FontWeight.Normal,
                                         maxLines = 1,
@@ -387,7 +388,9 @@ class MainActivity : ComponentActivity() {
 
                                 3 -> TrackingScreen(
                                     trackedCombinations = allTrackedCombinations,
-                                    summary = trackingSummary
+                                    summary = trackingSummary,
+                                    isCalculatingRetroTest = isCalculatingRetroTest,
+                                    onRecalculateRetroTest = { viewModel.recalculateRetroTest30Days() }
                                 )
 
                                 else -> when (currentMoreSection) {

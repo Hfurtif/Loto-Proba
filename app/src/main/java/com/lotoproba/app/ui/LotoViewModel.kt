@@ -15,6 +15,7 @@ import com.lotoproba.app.data.network.ImportReport
 import com.lotoproba.app.data.network.SampleDataGenerator
 import com.lotoproba.app.data.network.SourceTestResult
 import com.lotoproba.app.data.repository.LotoRepository
+import com.lotoproba.app.data.repository.PropositionReplaceMode
 import com.lotoproba.app.data.sync.DailySyncScheduler
 import com.lotoproba.app.data.sync.SyncPreferences
 import com.lotoproba.app.stats.ChiSquareResult
@@ -41,9 +42,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
 
 sealed interface SourceTestUiState {
     data object Idle : SourceTestUiState
@@ -91,8 +89,8 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val trackingSummary: StateFlow<TrackingSummary> = allTrackedCombinations.map { list ->
-        val evaluated = list.filter { it.evaluated }
-        LotoStatsCalculator.evaluateTrackingBalance(evaluated)
+        val realEvaluated = list.filter { it.evaluated && !it.isRetroTest() }
+        LotoStatsCalculator.evaluateTrackingBalance(realEvaluated)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -110,15 +108,16 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     // Pondérations personnalisées pour les 5 combinaisons descriptives
-    val weightRecent = MutableStateFlow(40f)
-    val weightGlobal = MutableStateFlow(30f)
-    val weightGap = MutableStateFlow(30f)
+    val weightRecent = MutableStateFlow(syncPreferences.getWeightRecent())
+    val weightGlobal = MutableStateFlow(syncPreferences.getWeightGlobal())
+    val weightGap = MutableStateFlow(syncPreferences.getWeightGap())
 
     // Numéro actuellement inspecté pour la courbe de l'historique
     val selectedNumberForCurve = MutableStateFlow(7)
 
     // États UI
     val isRefreshing = MutableStateFlow(false)
+    val isCalculatingRetroTest = MutableStateFlow(false)
     val snackbarMessage = MutableStateFlow<String?>(null)
     val importReport = MutableStateFlow<ImportReport?>(null)
     val showFirstLaunchDialog = MutableStateFlow(false)
@@ -281,10 +280,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
 
     // Synthèse NAP (NAP 1, NAP 2, NAP 3 et PERM 5) basée sur l'historique observé
     val dailyNapPackage: StateFlow<DailyNapPackage> = draws.combine(_selectedSourceId) { list, _ ->
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val cal = Calendar.getInstance()
-        cal.add(Calendar.DAY_OF_YEAR, 1)
-        val targetDate = sdf.format(cal.time)
+        val targetDate = LotoStatsCalculator.nextDrawTargetDate(list)
         LotoStatsCalculator.calculateDailyNapPackage(list, targetDate)
     }.stateIn(
         viewModelScope,
@@ -325,7 +321,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveTodayNapPropositions() {
         val napPkg = dailyNapPackage.value
-        val targetDate = napPkg.targetDate
+        val targetDate = LotoStatsCalculator.nextDrawTargetDate(draws.value)
 
         val entities = mutableListOf<ProposedCombination>()
 
@@ -333,7 +329,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             ProposedCombination(
                 sourceId = _selectedSourceId.value,
                 targetDateString = targetDate,
-                rank = 1,
+                rank = 6,
                 numbersCsv = napPkg.mainBankerNap1.numbers.joinToString(","),
                 scorePercent = napPkg.mainBankerNap1.confidencePercent.toDouble(),
                 weightsSummary = "NAP 1 (Repère)",
@@ -346,7 +342,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
                 ProposedCombination(
                     sourceId = _selectedSourceId.value,
                     targetDateString = targetDate,
-                    rank = 2 + idx,
+                    rank = 7 + idx,
                     numbersCsv = pair.numbers.joinToString(","),
                     scorePercent = pair.confidencePercent.toDouble(),
                     weightsSummary = "NAP 2 n°${idx + 1}",
@@ -360,7 +356,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
                 ProposedCombination(
                     sourceId = _selectedSourceId.value,
                     targetDateString = targetDate,
-                    rank = 5 + idx,
+                    rank = 10 + idx,
                     numbersCsv = trio.numbers.joinToString(","),
                     scorePercent = trio.confidencePercent.toDouble(),
                     weightsSummary = "NAP 3 n°${idx + 1}",
@@ -373,7 +369,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             ProposedCombination(
                 sourceId = _selectedSourceId.value,
                 targetDateString = targetDate,
-                rank = 7,
+                rank = 12,
                 numbersCsv = napPkg.perm5.numbers.joinToString(","),
                 scorePercent = napPkg.perm5.confidencePercent.toDouble(),
                 weightsSummary = "PERM 5",
@@ -382,8 +378,29 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         viewModelScope.launch {
-            repository.saveDailyPropositions(entities)
+            repository.saveDailyPropositions(entities, PropositionReplaceMode.NAP_PACKAGE)
             snackbarMessage.value = "Synthèse NAP 1, NAP 2 et NAP 3 archivée pour suivi le $targetDate."
+        }
+    }
+
+    fun recalculateRetroTest30Days() {
+        viewModelScope.launch {
+            isCalculatingRetroTest.value = true
+            try {
+                val count = repository.recalculateRetroTest30Days(
+                    sourceId = _selectedSourceId.value,
+                    weightRecent = weightRecent.value,
+                    weightGlobal = weightGlobal.value,
+                    weightGap = weightGap.value
+                )
+                snackbarMessage.value = if (count > 0) {
+                    "Rétro-test honnête recalculé ($count combinaisons sur les 30 derniers tirages)."
+                } else {
+                    "Historique insuffisant (au moins 2 tirages requis pour le rétro-test)."
+                }
+            } finally {
+                isCalculatingRetroTest.value = false
+            }
         }
     }
 
@@ -530,6 +547,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         weightRecent.value = recent
         weightGlobal.value = global
         weightGap.value = gap
+        syncPreferences.setWeights(recent, global, gap)
     }
 
     fun selectNumberForCurve(number: Int) {
@@ -679,10 +697,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val cal = Calendar.getInstance()
-        cal.add(Calendar.DAY_OF_YEAR, 1)
-        val targetDate = sdf.format(cal.time)
+        val targetDate = LotoStatsCalculator.nextDrawTargetDate(draws.value)
 
         val wSummary =
             "Réc:${weightRecent.value.toInt()}% | Glob:${weightGlobal.value.toInt()}% | Ret:${weightGap.value.toInt()}%"
@@ -700,7 +715,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            repository.saveDailyPropositions(entities)
+            repository.saveDailyPropositions(entities, PropositionReplaceMode.WEIGHTED_5)
             snackbarMessage.value = "5 combinaisons archivées pour comparaison le $targetDate."
         }
     }
@@ -989,15 +1004,12 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
             snackbarMessage.value = "Sélectionnez et analysez vos chiffres d'abord."
             return
         }
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val cal = Calendar.getInstance()
-        cal.add(Calendar.DAY_OF_YEAR, 1)
-        val targetDate = sdf.format(cal.time)
+        val targetDate = LotoStatsCalculator.nextDrawTargetDate(draws.value)
 
         val entity = ProposedCombination(
             sourceId = _selectedSourceId.value,
             targetDateString = targetDate,
-            rank = 1,
+            rank = 0,
             numbersCsv = analysis.numbers.joinToString(","),
             scorePercent = analysis.statisticalScorePercent,
             weightsSummary = "Perso ${analysis.gameTypeLabel}",
@@ -1005,7 +1017,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         viewModelScope.launch {
-            repository.saveDailyPropositions(listOf(entity))
+            repository.saveDailyPropositions(listOf(entity), PropositionReplaceMode.USER_CUSTOM)
             snackbarMessage.value =
                 "Sélection (${analysis.numbers.joinToString(" - ")}) archivée pour comparaison le $targetDate."
         }

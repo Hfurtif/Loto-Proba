@@ -65,6 +65,27 @@ class SyncPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_DEFAULT_WEB_SOURCE_SEEDED, seeded).apply()
     }
 
+    fun hasCleanedFakePropositions(): Boolean =
+        prefs.getBoolean(KEY_FAKE_PROPOSITIONS_CLEANED, false)
+
+    fun setFakePropositionsCleaned(cleaned: Boolean) {
+        prefs.edit().putBoolean(KEY_FAKE_PROPOSITIONS_CLEANED, cleaned).apply()
+    }
+
+    fun getWeightRecent(): Float = prefs.getFloat(KEY_WEIGHT_RECENT, 40f)
+
+    fun getWeightGlobal(): Float = prefs.getFloat(KEY_WEIGHT_GLOBAL, 30f)
+
+    fun getWeightGap(): Float = prefs.getFloat(KEY_WEIGHT_GAP, 30f)
+
+    fun setWeights(recent: Float, global: Float, gap: Float) {
+        prefs.edit()
+            .putFloat(KEY_WEIGHT_RECENT, recent)
+            .putFloat(KEY_WEIGHT_GLOBAL, global)
+            .putFloat(KEY_WEIGHT_GAP, gap)
+            .apply()
+    }
+
     fun getLastSyncTimestamp(): Long = prefs.getLong(KEY_LAST_SYNC_TIMESTAMP, 0L)
 
     fun shouldAutoSyncOnStartup(
@@ -97,6 +118,10 @@ class SyncPreferences(context: Context) {
         private const val KEY_SYNC_NOTIFICATIONS_ENABLED = "sync_notifications_enabled"
         private const val KEY_ACTIVE_SOURCE_ID = "active_source_id"
         private const val KEY_DEFAULT_WEB_SOURCE_SEEDED = "default_web_source_seeded"
+        private const val KEY_FAKE_PROPOSITIONS_CLEANED = "fake_propositions_cleaned"
+        private const val KEY_WEIGHT_RECENT = "weight_recent"
+        private const val KEY_WEIGHT_GLOBAL = "weight_global"
+        private const val KEY_WEIGHT_GAP = "weight_gap"
         private const val KEY_LAST_SYNC_TIMESTAMP = "last_sync_timestamp"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
         const val STARTUP_SYNC_INTERVAL_MS = 12L * 60L * 60L * 1000L

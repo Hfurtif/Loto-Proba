@@ -81,8 +81,21 @@ interface LotoDao {
     @Query("SELECT * FROM proposed_combinations WHERE sourceId = :sourceId AND evaluated = 1 ORDER BY targetDateString DESC")
     fun getEvaluatedCombinationsFlow(sourceId: String): Flow<List<ProposedCombination>>
 
+    @Query("SELECT * FROM proposed_combinations WHERE sourceId = :sourceId ORDER BY targetDateString DESC, rank ASC")
+    suspend fun getAllCombinationsOnce(sourceId: String): List<ProposedCombination>
+
     @Query("SELECT * FROM proposed_combinations WHERE evaluated = 0")
     suspend fun getPendingCombinations(): List<ProposedCombination>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM proposed_combinations
+        WHERE sourceId = :sourceId
+          AND targetDateString = :targetDateString
+          AND LOWER(weightsSummary) NOT LIKE '%rétro-test%'
+        """
+    )
+    suspend fun countRealCombinationsForDate(sourceId: String, targetDateString: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCombinations(combinations: List<ProposedCombination>): List<Long>
@@ -92,6 +105,63 @@ interface LotoDao {
 
     @Query("DELETE FROM proposed_combinations WHERE sourceId = :sourceId AND targetDateString = :targetDateString")
     suspend fun deleteCombinationsForDate(sourceId: String, targetDateString: String)
+
+    @Query(
+        """
+        DELETE FROM proposed_combinations
+        WHERE sourceId = :sourceId
+          AND targetDateString = :targetDateString
+          AND LOWER(weightsSummary) NOT LIKE '%rétro-test%'
+        """
+    )
+    suspend fun deleteRealCombinationsForDate(sourceId: String, targetDateString: String)
+
+    @Query(
+        """
+        DELETE FROM proposed_combinations
+        WHERE sourceId = :sourceId
+          AND targetDateString = :targetDateString
+          AND rank BETWEEN :minRank AND :maxRank
+          AND weightsSummary NOT LIKE 'Perso %'
+          AND LOWER(weightsSummary) NOT LIKE '%rétro-test%'
+        """
+    )
+    suspend fun deleteRealCombinationsByRankRange(
+        sourceId: String,
+        targetDateString: String,
+        minRank: Int,
+        maxRank: Int
+    )
+
+    @Query(
+        """
+        DELETE FROM proposed_combinations
+        WHERE sourceId = :sourceId
+          AND targetDateString = :targetDateString
+          AND weightsSummary LIKE 'Perso %'
+        """
+    )
+    suspend fun deleteRealCustomCombinationsForDate(sourceId: String, targetDateString: String)
+
+    @Query(
+        """
+        DELETE FROM proposed_combinations
+        WHERE sourceId = :sourceId
+          AND LOWER(weightsSummary) LIKE '%rétro-test%'
+        """
+    )
+    suspend fun deleteRetroTestCombinations(sourceId: String): Int
+
+    @Query(
+        """
+        DELETE FROM proposed_combinations
+        WHERE evaluated = 1
+          AND weightsSummary = 'Réc:40% | Glob:30% | Ret:30%'
+          AND rank BETWEEN 1 AND 5
+          AND ABS(scorePercent - (65.0 + rank * 2.5)) < 0.0001
+        """
+    )
+    suspend fun deleteFakeSamplePropositions(): Int
 
     // --- AiEvaluationRecord queries ---
 

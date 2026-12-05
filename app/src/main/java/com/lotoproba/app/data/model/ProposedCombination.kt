@@ -33,4 +33,8 @@ data class ProposedCombination(
             .mapNotNull { it.trim().toIntOrNull() }
             .sorted()
     }
+
+    fun isRetroTest(): Boolean {
+        return weightsSummary.contains("rétro-test", ignoreCase = true)
+    }
 }

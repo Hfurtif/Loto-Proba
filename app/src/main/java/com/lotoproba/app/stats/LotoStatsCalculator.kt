@@ -2,6 +2,7 @@ package com.lotoproba.app.stats
 
 import com.lotoproba.app.data.model.LotoDraw
 import com.lotoproba.app.data.model.ProposedCombination
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
@@ -656,10 +657,27 @@ object LotoStatsCalculator {
         return combinations
     }
 
+    fun nextDayIso(dateString: String): String? {
+        return try {
+            LocalDate.parse(dateString.trim()).plusDays(1).toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun nextDrawTargetDate(draws: List<LotoDraw>): String {
+        val latestDate = draws.maxOfOrNull { it.dateString }
+        if (latestDate != null) {
+            nextDayIso(latestDate)?.let { return it }
+        }
+        return LocalDate.now().plusDays(1).toString()
+    }
+
     fun evaluateTrackingBalance(
         evaluatedCombinations: List<ProposedCombination>
     ): TrackingSummary {
-        val total = evaluatedCombinations.size
+        val realEvaluated = evaluatedCombinations.filter { it.evaluated && !it.isRetroTest() }
+        val total = realEvaluated.size
         if (total == 0) {
             return TrackingSummary(
                 totalTestedCombinations = 0,
@@ -670,7 +688,7 @@ object LotoStatsCalculator {
                 count1 = 0,
                 count2 = 0,
                 count3Plus = 0,
-                conclusionText = "Aucune sélection enregistrée pour le suivi. Enregistrez une synthèse NAP ou une grille et importez de nouveaux tirages pour observer la comparaison empirique."
+                conclusionText = "Aucune comparaison réelle enregistrée pour le suivi. Les sélections en attente seront comparées automatiquement dès l'arrivée du prochain tirage."
             )
         }
 
@@ -680,7 +698,7 @@ object LotoStatsCalculator {
         var c3Plus = 0
         var sumMatches = 0
 
-        for (comb in evaluatedCombinations) {
+        for (comb in realEvaluated) {
             val m = comb.matchedCount.coerceAtLeast(0)
             sumMatches += m
             when (m) {

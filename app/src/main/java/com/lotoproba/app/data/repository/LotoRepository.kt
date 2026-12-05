@@ -11,10 +11,18 @@ import com.lotoproba.app.data.network.ImportReport
 import com.lotoproba.app.data.network.SampleDataGenerator
 import com.lotoproba.app.data.network.WebScraper
 import com.lotoproba.app.data.sync.SyncPreferences
+import com.lotoproba.app.stats.LotoStatsCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.IOException
+
+enum class PropositionReplaceMode {
+    ALL_REAL,
+    WEIGHTED_5,
+    NAP_PACKAGE,
+    USER_CUSTOM
+}
 
 class LotoRepository(
     private val lotoDao: LotoDao,
@@ -49,11 +57,26 @@ class LotoRepository(
         lotoDao.getCombinationsByDateFlow(sourceId, date)
 
     /**
+     * Nettoie une seule fois les anciennes lignes factices générées aléatoirement.
+     */
+    suspend fun cleanFakePropositionsOnce(context: Context): Int = withContext(Dispatchers.IO) {
+        val syncPrefs = SyncPreferences(context)
+        if (syncPrefs.hasCleanedFakePropositions()) {
+            return@withContext 0
+        }
+        val deleted = lotoDao.deleteFakeSamplePropositions()
+        syncPrefs.setFakePropositionsCleaned(true)
+        deleted
+    }
+
+    /**
      * Initialise la base au premier lancement avec les sources par défaut
      * (CSV intégré hors ligne + Loto Bonheur – Niger (web)) sans jamais modifier
      * l'URL ni les paramètres d'une source déjà enregistrée.
      */
     suspend fun initializeIfEmpty(context: Context) = withContext(Dispatchers.IO) {
+        cleanFakePropositionsOnce(context)
+
         val syncPrefs = SyncPreferences(context)
         val existingSources = lotoDao.getAllSourcesOnce()
 
@@ -71,7 +94,6 @@ class LotoRepository(
             }
             val webBaselineDraws = SampleDataGenerator.loadTwoYearsHistory(context, webSource.id)
             lotoDao.insertDraws(webBaselineDraws)
-            generateSamplePastPropositions(webSource.id, webBaselineDraws)
 
             syncPrefs.setDefaultWebSourceSeeded(true)
             return@withContext
@@ -93,39 +115,10 @@ class LotoRepository(
             lotoDao.insertSource(webSource)
             val webBaselineDraws = SampleDataGenerator.loadTwoYearsHistory(context, webSource.id)
             lotoDao.insertDraws(webBaselineDraws)
-            generateSamplePastPropositions(webSource.id, webBaselineDraws)
             syncPrefs.setDefaultWebSourceSeeded(true)
         } else if (lotoDao.getSourceById(webSource.id) != null && !syncPrefs.hasSeededDefaultWebSource()) {
             syncPrefs.setDefaultWebSourceSeeded(true)
         }
-    }
-
-    private suspend fun generateSamplePastPropositions(sourceId: String, draws: List<LotoDraw>) {
-        if (draws.size < 6) return
-        val pastTargetDraws = draws.take(5)
-        val combinationsToInsert = mutableListOf<ProposedCombination>()
-
-        for (targetDraw in pastTargetDraws) {
-            val drawNums = targetDraw.getNumbersList()
-            for (rank in 1..5) {
-                val pool = (0..90).shuffled().take(5).sorted()
-                val matches = pool.intersect(drawNums.toSet()).toList()
-                combinationsToInsert.add(
-                    ProposedCombination(
-                        sourceId = sourceId,
-                        targetDateString = targetDraw.dateString,
-                        rank = rank,
-                        numbersCsv = pool.joinToString(","),
-                        scorePercent = 65.0 + (rank * 2.5),
-                        weightsSummary = "Réc:40% | Glob:30% | Ret:30%",
-                        evaluated = true,
-                        matchedCount = matches.size,
-                        matchedNumbersCsv = matches.joinToString(",")
-                    )
-                )
-            }
-        }
-        lotoDao.insertCombinations(combinationsToInsert)
     }
 
     /**
@@ -146,6 +139,14 @@ class LotoRepository(
             val insertedCount = ids.count { it > 0 }
             val duplicateCount = localDraws.size - insertedCount
             evaluatePendingCombinations(source.id)
+
+            val syncPrefs = SyncPreferences(context)
+            autoGenerateNextDrawPackageIfMissing(
+                sourceId = source.id,
+                weightRecent = syncPrefs.getWeightRecent(),
+                weightGlobal = syncPrefs.getWeightGlobal(),
+                weightGap = syncPrefs.getWeightGap()
+            )
 
             val report = ImportReport(
                 totalProcessed = localDraws.size,
@@ -205,6 +206,14 @@ class LotoRepository(
         val ids = lotoDao.insertDraws(report.parsedDraws)
         val insertedCount = ids.count { it > 0 }
         evaluatePendingCombinations(source.id)
+
+        val syncPrefs = (context ?: appContext)?.let { SyncPreferences(it) }
+        autoGenerateNextDrawPackageIfMissing(
+            sourceId = source.id,
+            weightRecent = syncPrefs?.getWeightRecent() ?: 40f,
+            weightGlobal = syncPrefs?.getWeightGlobal() ?: 30f,
+            weightGap = syncPrefs?.getWeightGap() ?: 30f
+        )
 
         val dbDuplicates = report.parsedDraws.size - insertedCount
         val finalReport = report.copy(duplicateCount = report.duplicateCount + dbDuplicates)
@@ -302,13 +311,187 @@ class LotoRepository(
     }
 
     /**
-     * Enregistre une liste de combinaisons pour une date cible donnée.
+     * Génère et enregistre le paquet complet (5 combinaisons pondérées + synthèse NAP 1/2/3 et PERM 5)
+     * pour le prochain tirage (date du dernier tirage importé + 1 jour) si aucune proposition réelle
+     * n'existe déjà pour cette date cible. N'utilise que les tirages antérieurs à la date cible.
      */
-    suspend fun saveDailyPropositions(combinations: List<ProposedCombination>) = withContext(Dispatchers.IO) {
+    suspend fun autoGenerateNextDrawPackageIfMissing(
+        sourceId: String,
+        weightRecent: Float = 40f,
+        weightGlobal: Float = 30f,
+        weightGap: Float = 30f
+    ): Int = withContext(Dispatchers.IO) {
+        val allDraws = lotoDao.getDrawsBySource(sourceId)
+        val latestDate = allDraws.maxOfOrNull { it.dateString } ?: return@withContext 0
+        val targetDate = LotoStatsCalculator.nextDayIso(latestDate) ?: return@withContext 0
+
+        if (lotoDao.countRealCombinationsForDate(sourceId, targetDate) > 0) {
+            return@withContext 0
+        }
+
+        val priorDraws = allDraws.filter { it.dateString < targetDate }
+        if (priorDraws.isEmpty()) return@withContext 0
+
+        val stats = LotoStatsCalculator.calculateNumberStats(priorDraws)
+        val combos = LotoStatsCalculator.generate5ProposedCombinations(
+            stats = stats,
+            weightRecent = weightRecent,
+            weightGlobal = weightGlobal,
+            weightGap = weightGap
+        )
+        val napPkg = LotoStatsCalculator.calculateDailyNapPackage(priorDraws, targetDate)
+        val wSummary =
+            "Réc:${weightRecent.toInt()}% | Glob:${weightGlobal.toInt()}% | Ret:${weightGap.toInt()}%"
+
+        val packageEntities = mutableListOf<ProposedCombination>()
+
+        combos.forEach { combo ->
+            packageEntities.add(
+                ProposedCombination(
+                    sourceId = sourceId,
+                    targetDateString = targetDate,
+                    rank = combo.rank,
+                    numbersCsv = combo.numbers.joinToString(","),
+                    scorePercent = combo.scorePercent,
+                    weightsSummary = wSummary,
+                    evaluated = false
+                )
+            )
+        }
+
+        packageEntities.add(
+            ProposedCombination(
+                sourceId = sourceId,
+                targetDateString = targetDate,
+                rank = 6,
+                numbersCsv = napPkg.mainBankerNap1.numbers.joinToString(","),
+                scorePercent = napPkg.mainBankerNap1.confidencePercent.toDouble(),
+                weightsSummary = "NAP 1 (Repère)",
+                evaluated = false
+            )
+        )
+
+        napPkg.topNap2Pairs.forEachIndexed { idx, pair ->
+            packageEntities.add(
+                ProposedCombination(
+                    sourceId = sourceId,
+                    targetDateString = targetDate,
+                    rank = 7 + idx,
+                    numbersCsv = pair.numbers.joinToString(","),
+                    scorePercent = pair.confidencePercent.toDouble(),
+                    weightsSummary = "NAP 2 n°${idx + 1}",
+                    evaluated = false
+                )
+            )
+        }
+
+        napPkg.topNap3Trios.forEachIndexed { idx, trio ->
+            packageEntities.add(
+                ProposedCombination(
+                    sourceId = sourceId,
+                    targetDateString = targetDate,
+                    rank = 10 + idx,
+                    numbersCsv = trio.numbers.joinToString(","),
+                    scorePercent = trio.confidencePercent.toDouble(),
+                    weightsSummary = "NAP 3 n°${idx + 1}",
+                    evaluated = false
+                )
+            )
+        }
+
+        packageEntities.add(
+            ProposedCombination(
+                sourceId = sourceId,
+                targetDateString = targetDate,
+                rank = 12,
+                numbersCsv = napPkg.perm5.numbers.joinToString(","),
+                scorePercent = napPkg.perm5.confidencePercent.toDouble(),
+                weightsSummary = "PERM 5",
+                evaluated = false
+            )
+        )
+
+        lotoDao.insertCombinations(packageEntities)
+        packageEntities.size
+    }
+
+    /**
+     * Calcule un rétro-test honnête sur les 30 derniers jours : pour chaque tirage cible,
+     * n'utilise exclusivement que les tirages strictement antérieurs (< date) et compare avec le tirage réel.
+     */
+    suspend fun recalculateRetroTest30Days(
+        sourceId: String,
+        weightRecent: Float = 40f,
+        weightGlobal: Float = 30f,
+        weightGap: Float = 30f,
+        daysCount: Int = 30
+    ): Int = withContext(Dispatchers.IO) {
+        val sortedAsc = lotoDao.getDrawsBySource(sourceId).sortedBy { it.dateString }
+        lotoDao.deleteRetroTestCombinations(sourceId)
+        if (sortedAsc.size < 2) return@withContext 0
+
+        val targetDraws = sortedAsc.drop(1).takeLast(daysCount.coerceAtLeast(1))
+        val retroRows = mutableListOf<ProposedCombination>()
+        val weightsLabel =
+            "rétro-test • Réc:${weightRecent.toInt()}% | Glob:${weightGlobal.toInt()}% | Ret:${weightGap.toInt()}%"
+
+        for (targetDraw in targetDraws) {
+            val priorDraws = sortedAsc.filter { it.dateString < targetDraw.dateString }
+            if (priorDraws.isEmpty()) continue
+
+            val stats = LotoStatsCalculator.calculateNumberStats(priorDraws)
+            val combos = LotoStatsCalculator.generate5ProposedCombinations(
+                stats = stats,
+                weightRecent = weightRecent,
+                weightGlobal = weightGlobal,
+                weightGap = weightGap
+            )
+            val actualSet = targetDraw.getNumbersList().toSet()
+
+            for (combo in combos) {
+                val matched = combo.numbers.intersect(actualSet).sorted()
+                retroRows.add(
+                    ProposedCombination(
+                        sourceId = sourceId,
+                        targetDateString = targetDraw.dateString,
+                        rank = combo.rank,
+                        numbersCsv = combo.numbers.joinToString(","),
+                        scorePercent = combo.scorePercent,
+                        weightsSummary = weightsLabel,
+                        evaluated = true,
+                        matchedCount = matched.size,
+                        matchedNumbersCsv = matched.joinToString(",")
+                    )
+                )
+            }
+        }
+
+        if (retroRows.isNotEmpty()) {
+            lotoDao.insertCombinations(retroRows)
+        }
+        retroRows.size
+    }
+
+    /**
+     * Enregistre une liste de combinaisons pour une date cible donnée (hors rétro-tests).
+     */
+    suspend fun saveDailyPropositions(
+        combinations: List<ProposedCombination>,
+        replaceMode: PropositionReplaceMode = PropositionReplaceMode.ALL_REAL
+    ) = withContext(Dispatchers.IO) {
         if (combinations.isEmpty()) return@withContext
         val sourceId = combinations[0].sourceId
         val targetDate = combinations[0].targetDateString
-        lotoDao.deleteCombinationsForDate(sourceId, targetDate)
+        when (replaceMode) {
+            PropositionReplaceMode.ALL_REAL ->
+                lotoDao.deleteRealCombinationsForDate(sourceId, targetDate)
+            PropositionReplaceMode.WEIGHTED_5 ->
+                lotoDao.deleteRealCombinationsByRankRange(sourceId, targetDate, 1, 5)
+            PropositionReplaceMode.NAP_PACKAGE ->
+                lotoDao.deleteRealCombinationsByRankRange(sourceId, targetDate, 6, 12)
+            PropositionReplaceMode.USER_CUSTOM ->
+                lotoDao.deleteRealCustomCombinationsForDate(sourceId, targetDate)
+        }
         lotoDao.insertCombinations(combinations)
         evaluatePendingCombinations(sourceId)
     }
@@ -345,7 +528,6 @@ class LotoRepository(
             SampleDataGenerator.generateHistoricalDraws(sourceId, count = 90)
         }
         lotoDao.insertDraws(draws)
-        generateSamplePastPropositions(sourceId, draws)
     }
 
     fun getAiEvaluationsFlow(sourceId: String): Flow<List<AiEvaluationRecord>> =
