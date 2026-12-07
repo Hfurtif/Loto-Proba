@@ -61,9 +61,12 @@ import com.lotoproba.app.ui.dialogs.ManualImportDialog
 import com.lotoproba.app.ui.screens.AiScreen
 import com.lotoproba.app.ui.screens.CombinationsScreen
 import com.lotoproba.app.ui.screens.DrawsScreen
+import com.lotoproba.app.ui.screens.HistoricalPerformanceScreen
+import com.lotoproba.app.ui.screens.LogisticLabScreen
 import com.lotoproba.app.ui.screens.MoreHubScreen
 import com.lotoproba.app.ui.screens.MoreSection
 import com.lotoproba.app.ui.screens.NapScreen
+import com.lotoproba.app.ui.screens.RandomnessAuditScreen
 import com.lotoproba.app.ui.screens.SourcesScreen
 import com.lotoproba.app.ui.screens.StatsScreen
 import com.lotoproba.app.ui.screens.TrackingScreen
@@ -135,6 +138,15 @@ class MainActivity : ComponentActivity() {
                 val aiEvaluations by viewModel.aiEvaluations.collectAsStateWithLifecycle()
                 val latestAiSummary by viewModel.latestAiSummary.collectAsStateWithLifecycle()
 
+                val auditReport by viewModel.auditReport.collectAsStateWithLifecycle()
+                val isAuditLoading by viewModel.isAuditLoading.collectAsStateWithLifecycle()
+                val historicalPerformanceReport by viewModel.historicalPerformanceReport.collectAsStateWithLifecycle()
+                val isHistoricalPerformanceLoading by viewModel.isHistoricalPerformanceLoading.collectAsStateWithLifecycle()
+                val labResult by viewModel.labResult.collectAsStateWithLifecycle()
+                val isLabRunning by viewModel.isLabRunning.collectAsStateWithLifecycle()
+                val labProgress by viewModel.labProgress.collectAsStateWithLifecycle()
+                val labHistory by viewModel.labHistory.collectAsStateWithLifecycle()
+
                 // 0: Résultats, 1: NAP 1-2-3, 2: Statistiques, 3: Suivi, 4: Plus
                 var currentTab by rememberSaveable { mutableIntStateOf(0) }
                 var currentMoreSection by rememberSaveable { mutableStateOf(MoreSection.HUB) }
@@ -166,6 +178,9 @@ class MainActivity : ComponentActivity() {
                                         3 -> "Suivi statistique"
                                         else -> when (currentMoreSection) {
                                             MoreSection.HUB -> "Plus d'outils"
+                                            MoreSection.RANDOMNESS_AUDIT -> "Audit du hasard"
+                                            MoreSection.HISTORICAL_PERFORMANCE -> "Performance vs hasard"
+                                            MoreSection.AI_LAB -> "Laboratoire IA"
                                             MoreSection.COMBINATIONS -> "Combinaisons pondérées"
                                             MoreSection.AI_ANALYST -> "Analyste IA"
                                             MoreSection.SOURCES -> "Sources & CSV"
@@ -401,8 +416,52 @@ class MainActivity : ComponentActivity() {
                                         isAiConfigured = isApiKeyConfigured,
                                         onOpenCombinations = { currentMoreSection = MoreSection.COMBINATIONS },
                                         onOpenAiAnalyst = { currentMoreSection = MoreSection.AI_ANALYST },
-                                        onOpenSources = { currentMoreSection = MoreSection.SOURCES }
+                                        onOpenSources = { currentMoreSection = MoreSection.SOURCES },
+                                        onOpenRandomnessAudit = { currentMoreSection = MoreSection.RANDOMNESS_AUDIT },
+                                        onOpenHistoricalPerformance = { currentMoreSection = MoreSection.HISTORICAL_PERFORMANCE },
+                                        onOpenAiLab = { currentMoreSection = MoreSection.AI_LAB }
                                     )
+
+                                    MoreSection.RANDOMNESS_AUDIT -> Column(modifier = Modifier.fillMaxSize()) {
+                                        SubSectionBackHeader(
+                                            title = "Audit du hasard",
+                                            onBack = { currentMoreSection = MoreSection.HUB }
+                                        )
+                                        RandomnessAuditScreen(
+                                            report = auditReport,
+                                            isLoading = isAuditLoading,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+
+                                    MoreSection.HISTORICAL_PERFORMANCE -> Column(modifier = Modifier.fillMaxSize()) {
+                                        SubSectionBackHeader(
+                                            title = "Performance vs hasard",
+                                            onBack = { currentMoreSection = MoreSection.HUB }
+                                        )
+                                        HistoricalPerformanceScreen(
+                                            report = historicalPerformanceReport,
+                                            isLoading = isHistoricalPerformanceLoading,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+
+                                    MoreSection.AI_LAB -> Column(modifier = Modifier.fillMaxSize()) {
+                                        SubSectionBackHeader(
+                                            title = "Laboratoire IA",
+                                            onBack = { currentMoreSection = MoreSection.HUB }
+                                        )
+                                        LogisticLabScreen(
+                                            totalDrawsAvailable = draws.size,
+                                            result = labResult,
+                                            isRunning = isLabRunning,
+                                            progress = labProgress,
+                                            history = labHistory,
+                                            onRunExperiment = { viewModel.runLogisticLabExperiment() },
+                                            onCancelExperiment = { viewModel.cancelLogisticLabExperiment() },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
 
                                     MoreSection.COMBINATIONS -> Column(modifier = Modifier.fillMaxSize()) {
                                         SubSectionBackHeader(

@@ -17,11 +17,17 @@ import com.lotoproba.app.data.network.SourceTestResult
 import com.lotoproba.app.data.repository.LotoRepository
 import com.lotoproba.app.data.repository.PropositionReplaceMode
 import com.lotoproba.app.data.sync.DailySyncScheduler
+import com.lotoproba.app.data.sync.LabExperimentRecord
+import com.lotoproba.app.data.sync.LabExperimentStorage
 import com.lotoproba.app.data.sync.SyncPreferences
 import com.lotoproba.app.stats.ChiSquareResult
 import com.lotoproba.app.stats.DailyNapPackage
 import com.lotoproba.app.stats.GapAndColdAnalysis
 import com.lotoproba.app.stats.GeneratedCombination
+import com.lotoproba.app.stats.HistoricalPerformanceAnalyzer
+import com.lotoproba.app.stats.HistoricalPerformanceReport
+import com.lotoproba.app.stats.LogisticLabAnalyzer
+import com.lotoproba.app.stats.LogisticLabResult
 import com.lotoproba.app.stats.LotoStatsCalculator
 import com.lotoproba.app.stats.NapItem
 import com.lotoproba.app.stats.NumberFrequency
@@ -29,19 +35,28 @@ import com.lotoproba.app.stats.NumberGapStat
 import com.lotoproba.app.stats.NumberStat
 import com.lotoproba.app.stats.PairStat
 import com.lotoproba.app.stats.PairsAndTriosAnalysis
+import com.lotoproba.app.stats.RandomnessAudit
+import com.lotoproba.app.stats.RandomnessAuditReport
 import com.lotoproba.app.stats.TrackingSummary
 import com.lotoproba.app.stats.TrioStat
 import com.lotoproba.app.stats.UserNumbersAnalysis
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface SourceTestUiState {
     data object Idle : SourceTestUiState
@@ -57,6 +72,7 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
         appContext = application
     )
     private val syncPreferences = SyncPreferences(application)
+    private val labExperimentStorage = LabExperimentStorage(application)
     val apiKeyManager = ApiKeyManager(application)
     private val aiService = GeminiLotoService(apiKeyManager)
 
@@ -219,6 +235,29 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
     )
     val chiSquareResult: StateFlow<ChiSquareResult> = _chiSquareResult.asStateFlow()
 
+    // Écran 1 : Audit du hasard (calculé sur Dispatchers.Default)
+    private val _auditReport = MutableStateFlow<RandomnessAuditReport?>(null)
+    val auditReport: StateFlow<RandomnessAuditReport?> = _auditReport.asStateFlow()
+    private val _isAuditLoading = MutableStateFlow(false)
+    val isAuditLoading: StateFlow<Boolean> = _isAuditLoading.asStateFlow()
+
+    // Écran 2 : Performance vs hasard (calculé sur Dispatchers.Default)
+    private val _historicalPerformanceReport = MutableStateFlow<HistoricalPerformanceReport?>(null)
+    val historicalPerformanceReport: StateFlow<HistoricalPerformanceReport?> = _historicalPerformanceReport.asStateFlow()
+    private val _isHistoricalPerformanceLoading = MutableStateFlow(false)
+    val isHistoricalPerformanceLoading: StateFlow<Boolean> = _isHistoricalPerformanceLoading.asStateFlow()
+
+    // Écran 3 : Laboratoire IA (calculé sur Dispatchers.Default, annulable)
+    private val _labResult = MutableStateFlow<LogisticLabResult?>(null)
+    val labResult: StateFlow<LogisticLabResult?> = _labResult.asStateFlow()
+    private val _isLabRunning = MutableStateFlow(false)
+    val isLabRunning: StateFlow<Boolean> = _isLabRunning.asStateFlow()
+    private val _labProgress = MutableStateFlow(0f)
+    val labProgress: StateFlow<Float> = _labProgress.asStateFlow()
+    private val _labHistory = MutableStateFlow(labExperimentStorage.loadHistory())
+    val labHistory: StateFlow<List<LabExperimentRecord>> = _labHistory.asStateFlow()
+    private var labJob: Job? = null
+
     init {
         DailySyncScheduler.ensureScheduled(application)
         val initialSourceId = _selectedSourceId.value
@@ -260,6 +299,94 @@ class LotoViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+
+        // Recalcul automatique de l'Audit du hasard sur Dispatchers.Default
+        viewModelScope.launch {
+            draws.collectLatest { list ->
+                _isAuditLoading.value = true
+                try {
+                    val report = withContext(Dispatchers.Default) {
+                        RandomnessAudit.runFullAudit(list)
+                    }
+                    _auditReport.value = report
+                } finally {
+                    _isAuditLoading.value = false
+                }
+            }
+        }
+
+        // Recalcul automatique de Performance vs hasard sur Dispatchers.Default
+        viewModelScope.launch {
+            combine(draws, weightRecent, weightGlobal, weightGap) { list, wR, wG, wGap ->
+                listOf(list, wR, wG, wGap)
+            }.collectLatest { tuple ->
+                @Suppress("UNCHECKED_CAST")
+                val list = tuple[0] as List<LotoDraw>
+                val wR = tuple[1] as Float
+                val wG = tuple[2] as Float
+                val wGap = tuple[3] as Float
+                _isHistoricalPerformanceLoading.value = true
+                try {
+                    val report = withContext(Dispatchers.Default) {
+                        HistoricalPerformanceAnalyzer.analyze(
+                            draws = list,
+                            weightRecent = wR,
+                            weightGlobal = wG,
+                            weightGap = wGap,
+                            shouldContinue = { coroutineContext.isActive }
+                        )
+                    }
+                    _historicalPerformanceReport.value = report
+                } finally {
+                    _isHistoricalPerformanceLoading.value = false
+                }
+            }
+        }
+    }
+
+    fun runLogisticLabExperiment() {
+        val currentDraws = draws.value
+        if (currentDraws.size < LogisticLabAnalyzer.MIN_DRAWS_FOR_LAB) {
+            snackbarMessage.value =
+                "Au moins ${LogisticLabAnalyzer.MIN_DRAWS_FOR_LAB} tirages sont requis pour lancer l'expérience."
+            return
+        }
+        labJob?.cancel()
+        labJob = viewModelScope.launch {
+            _isLabRunning.value = true
+            _labProgress.value = 0f
+            try {
+                val outcome = withContext(Dispatchers.Default) {
+                    LogisticLabAnalyzer.runExperiment(
+                        draws = currentDraws,
+                        onProgress = { pct -> _labProgress.value = pct },
+                        shouldContinue = {
+                            ensureActive()
+                            true
+                        }
+                    )
+                }
+                if (outcome != null) {
+                    _labResult.value = outcome
+                    _labHistory.value = labExperimentStorage.appendExperiment(
+                        drawCount = outcome.totalDrawsAvailable,
+                        auc = outcome.testAuc,
+                        top5Mean = outcome.top5MeanMatches,
+                        verdict = outcome.verdictTitle
+                    )
+                }
+            } catch (_: CancellationException) {
+                snackbarMessage.value = "Expérience annulée."
+            } finally {
+                _isLabRunning.value = false
+            }
+        }
+    }
+
+    fun cancelLogisticLabExperiment() {
+        labJob?.cancel()
+        labJob = null
+        _isLabRunning.value = false
     }
 
     val topPairs: StateFlow<List<PairStat>> = pairsAndTriosAnalysis.map { it.topPairs }

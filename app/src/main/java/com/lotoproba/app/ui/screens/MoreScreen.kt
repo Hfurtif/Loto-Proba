@@ -40,6 +40,9 @@ import com.lotoproba.app.ui.theme.lotoSemanticColors
 
 enum class MoreSection {
     HUB,
+    RANDOMNESS_AUDIT,
+    HISTORICAL_PERFORMANCE,
+    AI_LAB,
     COMBINATIONS,
     AI_ANALYST,
     SOURCES
@@ -54,6 +57,9 @@ fun MoreHubScreen(
     onOpenCombinations: () -> Unit,
     onOpenAiAnalyst: () -> Unit,
     onOpenSources: () -> Unit,
+    onOpenRandomnessAudit: () -> Unit = {},
+    onOpenHistoricalPerformance: () -> Unit = {},
+    onOpenAiLab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = lotoSemanticColors()
@@ -131,6 +137,53 @@ fun MoreHubScreen(
                 badgeText = "$sourcesCount source(s)",
                 onClick = onOpenSources,
                 modifier = Modifier.testTag("more_open_sources")
+            )
+        }
+
+        item(key = "more_analyses_title") {
+            Text(
+                text = "Analyses",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = 4.dp, bottom = 2.dp)
+                    .testTag("more_analyses_header")
+            )
+        }
+
+        item(key = "more_card_randomness_audit") {
+            MoreMenuCard(
+                icon = AppIcons.Verified,
+                title = "Audit du hasard",
+                subtitle = "Vérifie si l'historique est cohérent avec un tirage équitable (χ² des fréquences, rangs Q, répétitions et régularité).",
+                badgeText = "4 tests",
+                onClick = onOpenRandomnessAudit,
+                modifier = Modifier.testTag("more_open_audit")
+            )
+        }
+
+        item(key = "more_card_historical_performance") {
+            MoreMenuCard(
+                icon = AppIcons.AutoGraph,
+                title = "Performance vs hasard",
+                subtitle = "Compare la sélection passée (Combinaison 1 et NAP 1) au repère du hasard avec intervalle de confiance à 95 %.",
+                badgeText = "Comparaison",
+                onClick = onOpenHistoricalPerformance,
+                modifier = Modifier.testTag("more_open_performance")
+            )
+        }
+
+        item(key = "more_card_ai_lab") {
+            MoreMenuCard(
+                icon = AppIcons.Psychology,
+                title = "Laboratoire IA",
+                subtitle = "Régression logistique L2 testée sur les tirages les plus récents (AUC, Top-5 et log-loss vs modèle naïf).",
+                badgeText = "Expérience",
+                onClick = onOpenAiLab,
+                modifier = Modifier.testTag("more_open_ai_lab")
             )
         }
     }
@@ -248,7 +301,10 @@ private fun MoreHubScreenPreview() {
             isAiConfigured = false,
             onOpenCombinations = {},
             onOpenAiAnalyst = {},
-            onOpenSources = {}
+            onOpenSources = {},
+            onOpenRandomnessAudit = {},
+            onOpenHistoricalPerformance = {},
+            onOpenAiLab = {}
         )
     }
 }
